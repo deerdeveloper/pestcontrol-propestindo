@@ -39,7 +39,7 @@ dependencies:
   sqflite: ^2.4.6
   path_provider: ^2.1.6
   path: ^1.9.1
-  mobile_scanner: ^7.5.0
+  mobile_scanner: ^7.5.1
   signature: ^6.4.0
   image_picker: ^1.2.4
   geolocator: ^14.0.1
