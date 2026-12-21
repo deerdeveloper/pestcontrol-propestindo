@@ -54,7 +54,20 @@ async function send(item) {
 /** Isi laporan ditolak dengan `report_locked` karena tanda tangan PIC sudah sampai: isi di server sudah versi terakhir. */
 const alreadyOnServer = (item, e) => item.kind === 'report' && e.code === 'report_locked'
 
+// Koneksi HP sering gagal sekali setelah lama diam (teknisi sedang mengisi form):
+// item yang gagal karena koneksi dicoba ulang dulu sebelum dianggap offline.
+const RETRY_DELAYS = [2000, 5000]
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
 async function sendOne(item) {
+  for (let attempt = 0; ; attempt++) {
+    const r = await sendOnce(item)
+    if (!r || !r.offline || attempt >= RETRY_DELAYS.length) return r
+    await sleep(RETRY_DELAYS[attempt])
+  }
+}
+
+async function sendOnce(item) {
   try {
     await send(item)
     await idb.del('outbox', item.id)
@@ -78,7 +91,11 @@ let again = false
 /** Menjalankan pengiriman. Jika sedang berjalan, satu putaran lagi dijadwalkan. */
 export function run() {
   if (!getToken()) return Promise.resolve()
-  if (current) { again = true; return current }
+  if (current) {
+    again = true
+    // Putaran yang berjalan mungkin sudah menutup: jalankan satu putaran lagi bila perlu.
+    return current.then(() => (again ? run() : undefined))
+  }
   current = loop().finally(() => { current = null })
   return current
 }

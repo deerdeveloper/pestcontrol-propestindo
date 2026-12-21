@@ -33,10 +33,11 @@ class VisitSyncState {
 /// - Jika tidak ada koneksi, semua berhenti dan dicoba lagi saat sinyal kembali / tiap 2 menit.
 /// - Setiap kegagalan disimpan per item supaya bisa ditampilkan ke teknisi, tidak hilang diam-diam.
 class SyncService extends ChangeNotifier {
-  SyncService({OutboxStore? store, OutboxSender? sender, bool Function()? canSend})
+  SyncService({OutboxStore? store, OutboxSender? sender, bool Function()? canSend, List<Duration>? retryDelays})
       : _storeOverride = store,
         _sender = sender ?? sendToApi,
-        _canSend = canSend ?? (() => Api.instance.token != null);
+        _canSend = canSend ?? (() => Api.instance.token != null),
+        _retryDelays = retryDelays ?? const [Duration(seconds: 2), Duration(seconds: 5)];
 
   static final SyncService instance = SyncService();
 
@@ -44,6 +45,10 @@ class SyncService extends ChangeNotifier {
   OutboxStore get _store => _storeOverride ?? LocalDb.instance;
   final OutboxSender _sender;
   final bool Function() _canSend;
+
+  /// Jeda sebelum mencoba ulang item yang gagal karena koneksi. Koneksi HP sering gagal sekali
+  /// setelah lama diam (mis. selama teknisi mengisi form), jadi dicoba lagi sebelum menyerah.
+  final List<Duration> _retryDelays;
 
   bool running = false;
   int pending = 0;
@@ -78,7 +83,9 @@ class SyncService extends ChangeNotifier {
     final cur = _current;
     if (cur != null) {
       _again = true;
-      return cur;
+      // Jika putaran yang berjalan sudah melewati pengecekan _again (sedang menutup),
+      // data baru belum ikut terkirim: jalankan satu putaran lagi setelahnya.
+      return cur.then((_) => _again ? run() : null);
     }
     final f = _loop().whenComplete(() => _current = null);
     _current = f;
@@ -123,6 +130,14 @@ class SyncService extends ChangeNotifier {
 
   /// Mengirim satu item. Mengembalikan null bila selesai (terkirim, atau memang boleh dilewati).
   Future<({String message, bool offline})?> _sendOne(OutboxItem item) async {
+    for (var attempt = 0;; attempt++) {
+      final r = await _sendOnce(item);
+      if (r == null || !r.offline || attempt >= _retryDelays.length) return r;
+      await Future<void>.delayed(_retryDelays[attempt]);
+    }
+  }
+
+  Future<({String message, bool offline})?> _sendOnce(OutboxItem item) async {
     try {
       await _sender(item);
       await _store.removeOutbox(item.id);

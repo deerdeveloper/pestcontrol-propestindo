@@ -33,7 +33,7 @@ void main() {
   setUp(() {
     store = MemoryOutboxStore();
     server = FakeServer();
-    sync = SyncService(store: store, sender: server.send, canSend: () => true);
+    sync = SyncService(store: store, sender: server.send, canSend: () => true, retryDelays: const [Duration.zero, Duration.zero]);
   });
 
   test('semua item terkirim berurutan dan antrian kosong', () async {
@@ -124,10 +124,53 @@ void main() {
     expect(server.sent.last, 'v1:submit');
   });
 
+  test('koneksi gagal sekali (koneksi HP lama diam): dicoba ulang otomatis dan terkirim', () async {
+    await queueReport(store, 'v1');
+    var fails = 0;
+    server.failWith = (i) => i.kind == 'report' && fails++ < 2 ? ApiException('Tidak ada koneksi ke server') : null;
+    final st = await sync.flushVisit('v1');
+    expect(st.done, isTrue);
+    expect(st.offline, isFalse);
+    expect(server.sent.last, 'v1:submit');
+  });
+
+  test('Kirim ditekan tepat saat putaran sebelumnya sedang menutup: tetap terkirim', () async {
+    final hooked = HookStore();
+    sync = SyncService(store: hooked, sender: server.send, canSend: () => true, retryDelays: const []);
+    await hooked.enqueue('v1', 'start', {});
+    Future<VisitSyncState>? pressed;
+    hooked.onOutbox = (calls) async {
+      // Panggilan ke-2 = _refresh() di akhir putaran pertama.
+      if (calls == 2) {
+        hooked.onOutbox = null;
+        await hooked.enqueue('v1', 'report', {});
+        await hooked.enqueue('v1', 'submit', {});
+        pressed = sync.flushVisit('v1');
+      }
+    };
+    await sync.run();
+    final st = await pressed!;
+    expect(st.done, isTrue);
+    expect(server.sent, ['v1:start', 'v1:report', 'v1:submit']);
+  });
+
   test('tidak mengirim apa pun bila belum login', () async {
     sync = SyncService(store: store, sender: server.send, canSend: () => false);
     await queueReport(store, 'v1');
     await sync.run();
     expect(server.sent, isEmpty);
   });
+}
+
+/// Store yang bisa menyisipkan aksi saat antrian dibaca (untuk menguji urutan waktu).
+class HookStore extends MemoryOutboxStore {
+  Future<void> Function(int calls)? onOutbox;
+  int calls = 0;
+
+  @override
+  Future<List<OutboxItem>> outbox() async {
+    calls++;
+    await onOutbox?.call(calls);
+    return super.outbox();
+  }
 }
