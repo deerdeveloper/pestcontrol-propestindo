@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	neturl "net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -75,7 +76,7 @@ func (g *GitHub) request(ctx context.Context, url, accept string) (*http.Respons
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return nil, fmt.Errorf("tidak bisa menghubungi GitHub: %w", err)
+		return nil, fmt.Errorf("tidak bisa menghubungi server rilis: %w", err)
 	}
 	if res.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(res.Body, 512))
@@ -84,7 +85,7 @@ func (g *GitHub) request(ctx context.Context, url, accept string) (*http.Respons
 		if res.StatusCode == http.StatusNotFound {
 			msg = "repo atau rilis tidak ditemukan (repo private butuh UPDATE_GITHUB_TOKEN)"
 		}
-		return nil, fmt.Errorf("github %s: %s", res.Status, msg)
+		return nil, fmt.Errorf("server rilis %s: %s", res.Status, msg)
 	}
 	return res, nil
 }
@@ -116,7 +117,7 @@ func (g *GitHub) Latest(ctx context.Context) (*Release, error) {
 	if err := json.NewDecoder(res.Body).Decode(&raw); err != nil {
 		return nil, fmt.Errorf("membaca rilis: %w", err)
 	}
-	rel := &Release{Tag: raw.TagName, Name: raw.Name, Notes: raw.Body, URL: raw.HTMLURL, PublishedAt: raw.PublishedAt}
+	rel := &Release{Tag: raw.TagName, Name: raw.Name, Notes: CleanNotes(raw.Body), URL: raw.HTMLURL, PublishedAt: raw.PublishedAt}
 	for _, a := range raw.Assets {
 		rel.Assets = append(rel.Assets, Asset{Name: a.Name, Size: a.Size, APIURL: a.URL, DownloadURL: a.BrowserDownloadURL})
 	}
@@ -152,4 +153,42 @@ func (g *GitHub) Checksums(ctx context.Context, rel *Release) (map[string]string
 		}
 	}
 	return sums, sc.Err()
+}
+
+var (
+	reGitHubURL = regexp.MustCompile(`\s*(\(|\[)?https?://(www\.)?github\.com/\S*`)
+	reInPR      = regexp.MustCompile(`\s+in\s*$`)
+	reByUser    = regexp.MustCompile(`\s+by\s+@[\w-]+(\s*,\s*@[\w-]+)*`)
+	reMention   = regexp.MustCompile(`(^|\s)@[\w-]+`)
+)
+
+// CleanNotes membuang informasi GitHub dari catatan rilis sebelum ditampilkan di aplikasi:
+// baris "Full Changelog", bagian "New Contributors", semua URL github.com, dan @username.
+// Tujuannya supaya nama akun/repo tidak terlihat oleh pengguna aplikasi.
+func CleanNotes(body string) string {
+	var out []string
+	skip := false
+	for _, line := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
+		t := strings.TrimSpace(line)
+		low := strings.ToLower(t)
+		if strings.HasPrefix(t, "#") {
+			skip = strings.Contains(low, "new contributors")
+			if skip {
+				continue
+			}
+		}
+		if skip || strings.Contains(low, "full changelog") {
+			continue
+		}
+		line = reGitHubURL.ReplaceAllString(line, "")
+		line = reByUser.ReplaceAllString(line, "")
+		line = reInPR.ReplaceAllString(line, "")
+		line = reMention.ReplaceAllString(line, "$1")
+		line = strings.TrimRight(line, " \t")
+		if strings.TrimSpace(line) == "" && t != "" {
+			continue // baris yang isinya hanya link GitHub
+		}
+		out = append(out, line)
+	}
+	return strings.TrimSpace(strings.Join(out, "\n"))
 }

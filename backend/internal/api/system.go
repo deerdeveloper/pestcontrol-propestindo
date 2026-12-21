@@ -136,7 +136,7 @@ func (s *Server) androidAPK(w http.ResponseWriter, r *http.Request) error {
 	}
 	body, size, err := s.updater.Open(r.Context(), a)
 	if err != nil {
-		return httpx.E(http.StatusBadGateway, "gagal unduh dari GitHub: "+err.Error())
+		return httpx.E(http.StatusBadGateway, "gagal unduh dari server rilis: "+err.Error())
 	}
 	defer body.Close()
 	w.Header().Set("Content-Type", "application/vnd.android.package-archive")

@@ -86,7 +86,7 @@ function mb(n) { return (n / 1048576).toFixed(1) + ' MB' }
           <dl class="kv">
             <dt>Versi berjalan</dt><dd><b>{{ data.build.version }}</b> <small class="muted">{{ data.build.commit }}</small></dd>
             <dt>Waktu build</dt><dd>{{ fmt(data.build.date) }}</dd>
-            <dt>Sumber update</dt><dd>{{ up.enabled ? 'GitHub Releases (diatur di server)' : 'belum diatur di server' }}</dd>
+            <dt>Sumber update</dt><dd>{{ up.enabled ? 'Server rilis resmi (diatur di server)' : 'belum diatur di server' }}</dd>
             <dt>File binary</dt><dd><code>{{ up.asset }}</code></dd>
             <dt>Cek terakhir</dt><dd>{{ fmt(up.last_check) }}</dd>
           </dl>
@@ -131,7 +131,7 @@ function mb(n) { return (n / 1048576).toFixed(1) + ' MB' }
             <span>Pasang versi baru secara otomatis</span>
           </label>
           <p class="muted">
-            Server mengecek GitHub setiap {{ up.interval }} dan memasang versi baru pada jam {{ up.auto_window }}
+            Server mengecek rilis baru setiap {{ up.interval }} dan memasang versi baru pada jam {{ up.auto_window }}
             (waktu server). Binary lama disimpan sebagai <code>.bak</code> untuk rollback manual.
           </p>
         </div>
