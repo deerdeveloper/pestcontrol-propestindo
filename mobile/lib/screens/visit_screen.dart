@@ -292,7 +292,9 @@ class _VisitScreenState extends State<VisitScreen> {
     if (name == null || name.isEmpty || !mounted) return;
     final path = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => SignatureScreen(title: 'Tanda tangan $name')));
     if (path == null) return;
-    sigs[role] = {'name': name, 'path': path, 'signed_at': DateTime.now().toUtc().toIso8601String()};
+    // Wajib Map<String, dynamic>: saat dikirim, penanda 'queued' (bool) ditulis ke map ini.
+    // Literal biasa akan menjadi Map<String, String> dan membuat tombol Kirim gagal diam-diam.
+    sigs[role] = <String, dynamic>{'name': name, 'path': path, 'signed_at': DateTime.now().toUtc().toIso8601String()};
     if (role == 'pic') d['pic_name'] = name;
     await _save();
   }
@@ -317,7 +319,17 @@ class _VisitScreenState extends State<VisitScreen> {
       ),
     );
     if (ok != true) return;
-    await repo.submit(visitId, d, resend: resend);
+    try {
+      await repo.submit(visitId, d, resend: resend);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Laporan gagal disiapkan untuk dikirim: $e'),
+        backgroundColor: Colors.red.shade700,
+        duration: const Duration(seconds: 8),
+      ));
+      return;
+    }
     if (!mounted) return;
     setState(() {});
     await _sendNow();
@@ -439,7 +451,7 @@ class _VisitScreenState extends State<VisitScreen> {
             Text('${doc!['site']['name']} · ${DateFormat('d MMM yyyy', 'id_ID').format(DateTime.parse(doc!['visit']['scheduled_date'] as String))}',
                 style: const TextStyle(fontSize: 12, color: Color(0xFFB9D2C1), fontWeight: FontWeight.w500)),
           ]),
-          actions: [Padding(padding: const EdgeInsets.only(right: 12), child: StatusChip(status))],
+          actions: [Padding(padding: const EdgeInsets.only(right: 12), child: StatusChip(status == 'scheduled' && d['checked_in'] == true ? 'in_progress' : status))],
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(62),
             child: Container(

@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import 'api.dart';
 import 'local_db.dart';
+import 'outbox.dart';
 import 'sync.dart';
 
 const uuid = Uuid();
@@ -93,31 +94,43 @@ class Repository {
   /// di HP sudah kosong (misal data antrian hilang): semua foto dan tanda tangan diantrikan lagi.
   /// Aman diulang karena server mengabaikan data yang sudah ada.
   Future<void> submit(String visitId, Map<String, dynamic> d, {bool resend = false}) async {
-    d['finished_at'] ??= DateTime.now().toUtc().toIso8601String();
-    await _db.enqueue(visitId, 'report', {
-      'pic_name': d['pic_name'],
-      'general_notes': d['general_notes'],
-      'started_at': d['started_at'],
-      'finished_at': d['finished_at'],
-      'findings': d['findings'],
-      'treatments': d['treatments'],
-      'recommendations': d['recommendations'],
-      'station_checks': d['station_checks'],
-    });
-    for (final ph in (d['photos'] as List).cast<Map<String, dynamic>>()) {
-      if (ph['queued'] == true && !resend) continue;
-      await _db.enqueue(visitId, 'attachment', {...ph}..remove('queued'));
-      ph['queued'] = true;
-    }
-    final sigs = d['signatures'] as Map<String, dynamic>;
-    for (final role in ['technician', 'pic']) {
-      final s = sigs[role] as Map<String, dynamic>?;
-      if (s == null || (s['queued'] == true && !resend)) continue;
-      await _db.enqueue(visitId, 'signature', {'role': role, 'name': s['name'], 'path': s['path'], 'signed_at': s['signed_at']});
-      s['queued'] = true;
-    }
-    await _db.enqueue(visitId, 'submit', {});
-    d['submitted'] = true;
+    await queueSubmit(_db, visitId, d, resend: resend);
     await _db.saveDraft(visitId, d);
   }
+}
+
+/// Mengantrikan seluruh laporan: isi, foto, tanda tangan, lalu kirim untuk review.
+/// Dipisah dari [Repository] supaya bisa diuji tanpa database HP.
+Future<void> queueSubmit(OutboxStore store, String visitId, Map<String, dynamic> d, {bool resend = false}) async {
+  d['finished_at'] ??= DateTime.now().toUtc().toIso8601String();
+  await store.enqueue(visitId, 'report', {
+    'pic_name': d['pic_name'],
+    'general_notes': d['general_notes'],
+    'started_at': d['started_at'],
+    'finished_at': d['finished_at'],
+    'findings': d['findings'],
+    'treatments': d['treatments'],
+    'recommendations': d['recommendations'],
+    'station_checks': d['station_checks'],
+  });
+  // Salin ke Map<String, dynamic> supaya penanda 'queued' selalu bisa ditulis,
+  // apa pun tipe map yang dibuat layar (mis. Map<String, String> dari literal).
+  final photos = [for (final x in d['photos'] as List) Map<String, dynamic>.from(x as Map)];
+  d['photos'] = photos;
+  for (final ph in photos) {
+    if (ph['queued'] == true && !resend) continue;
+    await store.enqueue(visitId, 'attachment', {...ph}..remove('queued'));
+    ph['queued'] = true;
+  }
+  final sigs = Map<String, dynamic>.from(d['signatures'] as Map);
+  d['signatures'] = sigs;
+  for (final role in ['technician', 'pic']) {
+    if (sigs[role] == null) continue;
+    final s = sigs[role] = Map<String, dynamic>.from(sigs[role] as Map);
+    if (s['queued'] == true && !resend) continue;
+    await store.enqueue(visitId, 'signature', {'role': role, 'name': s['name'], 'path': s['path'], 'signed_at': s['signed_at']});
+    s['queued'] = true;
+  }
+  await store.enqueue(visitId, 'submit', {});
+  d['submitted'] = true;
 }

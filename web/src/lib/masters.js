@@ -49,6 +49,7 @@ export const masters = {
   },
   stations: {
     title: 'Stasiun monitoring',
+    qr: { value: 'qr_value', code: 'code', lines: ['equipment_type_id', 'area_id'] },
     fields: [
       { key: 'code', label: 'Kode', required: true, hint: 'Contoh: BS-01, ILT-01' },
       { key: 'equipment_type_id', label: 'Jenis alat', type: 'ref', ref: 'equipment-types', refLabel: 'name', required: true },

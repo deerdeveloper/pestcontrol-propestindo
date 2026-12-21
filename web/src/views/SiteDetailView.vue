@@ -24,8 +24,8 @@ const tabs = [['trend', 'Grafik temuan', 'chart'], ['areas', 'Area', 'layers'], 
     <nav class="tabs">
       <button v-for="[k, l, ic] in tabs" :key="k" :class="{ active: tab === k }" @click="tab = k"><Icon :name="ic" />{{ l }}</button>
     </nav>
-    <p v-if="tab === 'stations'" class="notice blue" style="margin-bottom: 14px"><Icon name="qr" />Isi QR dicetak sebagai stiker dan ditempel di alat. Teknisi memindainya dari aplikasi HP atau web.</p>
+    <p v-if="tab === 'stations'" class="notice blue" style="margin-bottom: 14px"><Icon name="qr" /><span>Isi QR dicetak sebagai stiker dan ditempel di alat. Teknisi memindainya dari aplikasi HP atau web. Tekan <b>QR</b> untuk melihat, mengunduh, atau mencetak stikernya.</span></p>
     <TrendChart v-if="tab === 'trend'" :site-id="site.id" />
-    <MasterTable v-else :resource="tab" :fixed="{ site_id: site.id }" :key="tab" />
+    <MasterTable v-else :resource="tab" :fixed="{ site_id: site.id }" :qr-context="site.name" :key="tab" />
   </div>
 </template>

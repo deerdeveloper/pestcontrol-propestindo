@@ -11,11 +11,14 @@ import UiSelect from './UiSelect.vue'
 import MapPicker from './MapPicker.vue'
 import Modal from './Modal.vue'
 import EmptyState from './EmptyState.vue'
+import QrModal from './QrModal.vue'
+import { printStickers } from '../lib/qr'
 
 const props = defineProps({
   resource: { type: String, required: true },
   fixed: { type: Object, default: () => ({}) },
   linkTo: { type: Function, default: null },
+  qrContext: { type: String, default: '' }, // keterangan tambahan di stiker QR, mis. nama lokasi
 })
 const auth = useAuth()
 const router = useRouter()
@@ -121,6 +124,20 @@ async function remove(row) {
   if (ok === null || ok === false) return
   try { await api(`/master/${props.resource}/${row.id}`, { method: 'DELETE' }); toast('Data dihapus'); await load() } catch (e) { toast(e.message, 'error', 5000) }
 }
+// QR stasiun: pratinjau, unduh, cetak satu atau semua.
+const qrItem = ref(null)
+function qrOf(row) {
+  const lines = conf.value.qr.lines.map((k) => show(fields.value.find((f) => f.key === k) || { key: k }, row)).filter((x) => x && x !== '-')
+  if (props.qrContext) lines.push(props.qrContext)
+  return { value: row[conf.value.qr.value], code: row[conf.value.qr.code], lines }
+}
+const printingAll = ref(false)
+async function printAll() {
+  const list = rows.value.filter((r) => r.active !== false && r[conf.value.qr.value])
+  if (!list.length) return toast('Belum ada stasiun aktif', 'error')
+  printingAll.value = true
+  try { await printStickers(list.map(qrOf), 'Stiker QR ' + (props.qrContext || '')) } finally { printingAll.value = false }
+}
 function open(row) { if (props.linkTo) router.push(props.linkTo(row)) }
 </script>
 
@@ -129,6 +146,7 @@ function open(row) { if (props.linkTo) router.push(props.linkTo(row)) }
     <div class="toolbar">
       <div class="search-box"><Icon name="search" /><input v-model="q" :placeholder="'Cari ' + conf.title.toLowerCase() + '…'" /></div>
       <span class="spacer hide-sm" />
+      <button v-if="conf.qr && rows.length" class="btn" :disabled="printingAll" @click="printAll"><Icon name="printer" />{{ printingAll ? 'Menyiapkan…' : 'Cetak semua QR' }}</button>
       <button v-if="auth.isAdmin" class="btn primary" @click="startNew"><Icon name="plus" />Tambah {{ conf.title.toLowerCase() }}</button>
     </div>
 
@@ -144,6 +162,7 @@ function open(row) { if (props.linkTo) router.push(props.linkTo(row)) }
             </td>
             <td class="actions" @click.stop>
               <router-link v-if="linkTo" :to="linkTo(row)" class="btn sm">Detail<Icon name="chevron-right" /></router-link>
+              <button v-if="conf.qr && row[conf.qr.value]" class="btn sm qr-btn" title="Tampilkan QR" @click="qrItem = qrOf(row)"><Icon name="qr" />QR</button>
               <button v-if="auth.isAdmin" class="btn ghost icon sm" title="Ubah" @click="startEdit(row)"><Icon name="edit" /></button>
               <button v-if="auth.isAdmin" class="btn ghost icon sm danger" title="Hapus" @click="remove(row)"><Icon name="trash" /></button>
             </td>
@@ -154,6 +173,8 @@ function open(row) { if (props.linkTo) router.push(props.linkTo(row)) }
         </tbody>
       </table>
     </div>
+
+    <QrModal v-if="qrItem" :item="qrItem" @close="qrItem = null" />
 
     <Modal v-if="editing" :title="(editing.id ? 'Ubah ' : 'Tambah ') + conf.title.toLowerCase()" @close="editing = null">
       <form :id="'mf-' + resource" class="form-grid" @submit.prevent="save">

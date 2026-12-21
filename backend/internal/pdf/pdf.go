@@ -176,15 +176,11 @@ func New(chromePath, company string) *Renderer {
 		tmpl: template.Must(template.New("report").Funcs(funcs).Parse(reportHTML))}
 }
 
-// HTML menghasilkan HTML laporan. files memetakan id foto/tanda tangan ke path file di disk.
-func (r *Renderer) HTML(doc Document, files map[string]string) ([]byte, error) {
+// HTML menghasilkan HTML laporan. files memetakan id foto/tanda tangan ke isi filenya.
+func (r *Renderer) HTML(doc Document, files map[string][]byte) ([]byte, error) {
 	img := func(id string) template.URL {
-		p, ok := files[id]
-		if !ok {
-			return ""
-		}
-		b, err := os.ReadFile(p)
-		if err != nil {
+		b, ok := files[id]
+		if !ok || len(b) == 0 {
 			return ""
 		}
 		return template.URL("data:" + http.DetectContentType(b) + ";base64," + base64.StdEncoding.EncodeToString(b))
@@ -202,7 +198,7 @@ func (r *Renderer) HTML(doc Document, files map[string]string) ([]byte, error) {
 }
 
 // Render membuat PDF dengan menjalankan Chromium headless.
-func (r *Renderer) Render(ctx context.Context, doc Document, files map[string]string) ([]byte, error) {
+func (r *Renderer) Render(ctx context.Context, doc Document, files map[string][]byte) ([]byte, error) {
 	html, err := r.HTML(doc, files)
 	if err != nil {
 		return nil, err

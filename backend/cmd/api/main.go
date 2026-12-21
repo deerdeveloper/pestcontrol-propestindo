@@ -28,6 +28,7 @@ import (
 
 func main() {
 	showVersion := flag.Bool("version", false, "tampilkan versi lalu keluar")
+	copyStorage := flag.Bool("copy-storage", false, "salin semua file dari STORAGE_DIR ke bucket S3 (STORAGE_DRIVER=s3) lalu keluar")
 	flag.Parse()
 	if *showVersion {
 		// Baris pertama harus diawali tag versi; dipakai updater untuk memeriksa binary baru.
@@ -39,6 +40,23 @@ func main() {
 	defer stop()
 
 	cfg := config.Load()
+	store, err := openStorage(ctx, cfg)
+	if err != nil {
+		log.Fatalf("penyimpanan: %v", err)
+	}
+	if *copyStorage {
+		s3, ok := store.(*storage.S3)
+		if !ok {
+			log.Fatalf("-copy-storage butuh STORAGE_DRIVER=s3 dan pengaturan S3_*")
+		}
+		log.Printf("menyalin %s ke %s ...", cfg.StorageDir, s3.Describe())
+		n, skip, err := storage.CopyLocal(storage.Local{Root: cfg.StorageDir}, s3, log.Printf)
+		log.Printf("selesai: %d file disalin, %d sudah ada", n, skip)
+		if err != nil {
+			log.Fatalf("gagal: %v", err)
+		}
+		return
+	}
 	log.Printf("pestcontrol-api %s (%s) %s/%s", buildinfo.Version, buildinfo.Commit, runtime.GOOS, runtime.GOARCH)
 	pool, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -74,7 +92,7 @@ func main() {
 	})
 	upd.SetAuto(cfg.UpdateAuto)
 
-	srv := api.NewServer(cfg, pool, storage.Local{Root: cfg.StorageDir}, pdf.New(cfg.ChromePath, cfg.CompanyName)).
+	srv := api.NewServer(cfg, pool, store, pdf.New(cfg.ChromePath, cfg.CompanyName)).
 		WithUpdater(upd)
 	if web := webui.Handler(); web != nil {
 		srv.WithWeb(web)
@@ -113,5 +131,34 @@ func main() {
 		if err := syscall.Exec(exe, os.Args, os.Environ()); err != nil {
 			log.Fatalf("restart gagal: %v (jalankan ulang service secara manual)", err)
 		}
+	}
+}
+
+// openStorage memilih penyimpanan file sesuai STORAGE_DRIVER.
+func openStorage(ctx context.Context, cfg config.Config) (storage.Store, error) {
+	switch cfg.StorageDriver {
+	case "", "local":
+		st := storage.Local{Root: cfg.StorageDir}
+		log.Printf("penyimpanan file: %s", st.Describe())
+		return st, nil
+	case "s3", "r2":
+		s3, err := storage.NewS3(storage.S3Config{
+			Endpoint: cfg.S3Endpoint, Region: cfg.S3Region, Bucket: cfg.S3Bucket,
+			AccessKey: cfg.S3AccessKey, SecretKey: cfg.S3SecretKey, Prefix: cfg.S3Prefix, PathStyle: cfg.S3PathStyle,
+		})
+		if err != nil {
+			return nil, err
+		}
+		// File lama di disk tetap bisa dibuka sampai disalin dengan -copy-storage.
+		s3.Fallback = &storage.Local{Root: cfg.StorageDir}
+		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		if err := s3.Check(cctx); err != nil {
+			return nil, err
+		}
+		log.Printf("penyimpanan file: %s", s3.Describe())
+		return s3, nil
+	default:
+		return nil, fmt.Errorf("STORAGE_DRIVER %q tidak dikenal, pilih local atau s3", cfg.StorageDriver)
 	}
 }

@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -17,6 +19,7 @@ import (
 	"github.com/propestindo/pestcontrol/internal/auth"
 	"github.com/propestindo/pestcontrol/internal/httpx"
 	"github.com/propestindo/pestcontrol/internal/pdf"
+	"github.com/propestindo/pestcontrol/internal/storage"
 )
 
 // startVisit dipanggil teknisi saat check-in di lokasi. Aman dipanggil ulang (offline retry).
@@ -353,6 +356,13 @@ func (s *Server) publishVisit(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	// Nomor urut tidak boleh jatuh ke nomor yang sudah dipakai (mis. data impor/seed yang
+	// tidak memajukan sequence): majukan sequence ke nomor terbesar yang ada.
+	if _, err := tx.Exec(ctx, `SELECT setval('report_number_seq', x.m)
+		FROM (SELECT max((regexp_match(report_no, '(\d+)$'))[1]::bigint) AS m FROM visit_reports) x, report_number_seq s
+		WHERE x.m IS NOT NULL AND x.m >= s.last_value`); err != nil {
+		return err
+	}
 	_, err = tx.Exec(ctx, `UPDATE visit_reports SET
 		report_no = coalesce(report_no, 'PPI/LKP/' || to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYY/MM/') ||
 		            lpad(nextval('report_number_seq')::text, 4, '0')),
@@ -396,8 +406,8 @@ func (s *Server) renderPDF(ctx context.Context, q queryer, visitID string) ([]by
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, err
 	}
-	// Lokasi file foto dan tanda tangan di disk, untuk ditanam ke PDF.
-	files := map[string]string{}
+	// Isi file foto dan tanda tangan, untuk ditanam ke PDF.
+	files := map[string][]byte{}
 	if doc.Report != nil {
 		rows, err := q.Query(ctx, `SELECT id::text, file_path FROM attachments WHERE report_id = $1
 			UNION ALL SELECT id::text, file_path FROM signatures WHERE report_id = $1`, doc.Report.ID)
@@ -410,7 +420,11 @@ func (s *Server) renderPDF(ctx context.Context, q queryer, visitID string) ([]by
 				rows.Close()
 				return nil, err
 			}
-			files[id] = s.store.AbsPath(p)
+			if b, err := storage.ReadAll(s.store, p); err == nil {
+				files[id] = b
+			} else {
+				log.Printf("pdf: file %s tidak bisa dibaca: %v", p, err)
+			}
 		}
 		rows.Close()
 	}
@@ -435,12 +449,10 @@ func (s *Server) visitPDF(w http.ResponseWriter, r *http.Request) error {
 		if path == "" {
 			return httpx.ErrNotFound
 		}
-		f, err := s.store.Open(path)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		if body, err = io.ReadAll(f); err != nil {
+		if body, err = storage.ReadAll(s.store, path); err != nil {
+			if errors.Is(err, storage.ErrNotFound) {
+				return httpx.ErrNotFound
+			}
 			return err
 		}
 		name = strings.ReplaceAll(no, "/", "-") + ".pdf"
@@ -480,7 +492,13 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request) error {
 	} else if !ok {
 		return httpx.ErrNotFound
 	}
+	b, err := storage.ReadAll(s.store, path)
+	if errors.Is(err, storage.ErrNotFound) {
+		return httpx.ErrNotFound
+	} else if err != nil {
+		return err
+	}
 	w.Header().Set("Cache-Control", "private, max-age=86400")
-	http.ServeFile(w, r, s.store.AbsPath(path))
+	http.ServeContent(w, r, filepath.Base(path), time.Time{}, bytes.NewReader(b))
 	return nil
 }

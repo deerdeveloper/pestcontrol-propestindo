@@ -70,6 +70,16 @@ APP_ADDR=:8080
 DATABASE_URL=postgres://pest:GANTI_PASSWORD@localhost:5432/pestcontrol?sslmode=disable
 JWT_SECRET=$(head -c 32 /dev/urandom | base64 | tr -d '/+=')
 STORAGE_DIR=$DATA/storage
+# Penyimpanan file: local (disk di atas) atau s3 (Cloudflare R2 / AWS S3 / MinIO).
+# Lihat docs/PENYIMPANAN-S3.md
+STORAGE_DRIVER=local
+#S3_ENDPOINT=https://<account_id>.r2.cloudflarestorage.com
+#S3_REGION=auto
+#S3_BUCKET=propestindo
+#S3_ACCESS_KEY_ID=
+#S3_SECRET_ACCESS_KEY=
+#S3_PREFIX=
+#S3_PATH_STYLE=false
 CHROME_PATH=$chrome
 CORS_ORIGINS=*
 TZ=Asia/Jakarta

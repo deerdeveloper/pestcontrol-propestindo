@@ -34,6 +34,9 @@ Sudah ada:
   radius (radius diatur di Data master → Radius check-in), tanda merah di daftar kunjungan.
 - API publik untuk situs utama (WordPress) dengan kunci API: statistik, grafik bulanan, hama teratas,
   aktivitas terbaru tanpa nama pelanggan. Lihat `docs/API-SITUS-UTAMA.md`.
+- QR stasiun monitoring: tombol QR per stasiun (pratinjau stiker, unduh PNG/SVG, cetak, salin isi) dan
+  "Cetak semua QR" per lokasi (A4, 3 kolom).
+- Penyimpanan file bisa di disk server atau object storage S3-compatible (Cloudflare R2, AWS S3, MinIO, dll.).
 - Hapus data (admin/super admin) dengan konfirmasi: pengguna (super admin boleh semua termasuk super admin
   lain, admin hanya level di bawahnya; akun sendiri tidak bisa), kunjungan (wajib isi alasan, tercatat di
   audit log), pelanggan/lokasi (ketik ulang nama; kunjungan dan laporannya ikut terhapus).
@@ -85,6 +88,7 @@ go run ./cmd/api                         # http://localhost:8080
 Migrasi di `backend/migrations/*.sql` berjalan otomatis saat API start.
 
 Environment variable: `APP_ADDR`, `DATABASE_URL`, `JWT_SECRET`, `JWT_TTL`, `STORAGE_DIR`,
+`STORAGE_DRIVER` + `S3_*` (penyimpanan Cloudflare R2/S3, lihat `docs/PENYIMPANAN-S3.md`),
 `CHROME_PATH`, `CORS_ORIGINS`, `COMPANY_NAME`, dan `UPDATE_*` (lihat panduan rilis).
 
 **Web**:

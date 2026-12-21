@@ -4,6 +4,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/propestindo/pestcontrol/internal/buildinfo"
@@ -15,9 +16,18 @@ type Config struct {
 	JWTSecret   string
 	JWTTTL      time.Duration
 	StorageDir  string
-	ChromePath  string
-	CORSOrigins string
-	CompanyName string
+	// Penyimpanan file: "local" (disk, STORAGE_DIR) atau "s3" (Cloudflare R2, AWS S3, MinIO, dll.)
+	StorageDriver string
+	S3Endpoint    string
+	S3Region      string
+	S3Bucket      string
+	S3AccessKey   string
+	S3SecretKey   string
+	S3Prefix      string
+	S3PathStyle   bool
+	ChromePath    string
+	CORSOrigins   string
+	CompanyName   string
 
 	// Update dari GitHub Releases
 	UpdateRepo     string        // owner/nama, default dari buildinfo.Repo
@@ -35,9 +45,18 @@ func Load() Config {
 		JWTSecret:   env("JWT_SECRET", "dev-secret-change-me"),
 		JWTTTL:      durationEnv("JWT_TTL", 7*24*time.Hour),
 		StorageDir:  env("STORAGE_DIR", "./storage"),
-		ChromePath:  env("CHROME_PATH", "chromium"),
-		CORSOrigins: env("CORS_ORIGINS", "http://localhost:5173"),
-		CompanyName: env("COMPANY_NAME", "PT. Profesional Pest Control Indonesia"),
+
+		StorageDriver: strings.ToLower(env("STORAGE_DRIVER", "local")),
+		S3Endpoint:    os.Getenv("S3_ENDPOINT"),
+		S3Region:      env("S3_REGION", "auto"),
+		S3Bucket:      os.Getenv("S3_BUCKET"),
+		S3AccessKey:   os.Getenv("S3_ACCESS_KEY_ID"),
+		S3SecretKey:   os.Getenv("S3_SECRET_ACCESS_KEY"),
+		S3Prefix:      os.Getenv("S3_PREFIX"),
+		S3PathStyle:   env("S3_PATH_STYLE", "false") == "true",
+		ChromePath:    env("CHROME_PATH", "chromium"),
+		CORSOrigins:   env("CORS_ORIGINS", "http://localhost:5173"),
+		CompanyName:   env("COMPANY_NAME", "PT. Profesional Pest Control Indonesia"),
 
 		UpdateRepo:     env("UPDATE_REPO", buildinfo.Repo),
 		UpdateToken:    os.Getenv("UPDATE_GITHUB_TOKEN"),
