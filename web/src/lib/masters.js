@@ -94,6 +94,16 @@ export const masters = {
       { key: 'dose_text', label: 'Dosis', required: true, hint: 'Contoh: 10 ml per 1 liter air' },
     ],
   },
+  'visit-types': {
+    title: 'Tipe kunjungan',
+    fields: [
+      { key: 'name_id', label: 'Nama (Indonesia)', required: true, hint: 'Contoh: Rutin Harian' },
+      { key: 'name_en', label: 'Nama (Inggris)', required: true, hint: 'Dipakai di PDF dua bahasa, mis. Daily Routine' },
+      { key: 'sort_order', label: 'Urutan', type: 'number', default: 100, hint: 'Angka kecil tampil lebih dulu di pilihan' },
+      { key: 'code', label: 'Kode', readonly: true, hideInTable: true, hint: 'Dibuat otomatis' },
+      { key: 'active', label: 'Aktif', type: 'bool', default: true },
+    ],
+  },
   'equipment-types': {
     title: 'Jenis alat monitoring',
     fields: [

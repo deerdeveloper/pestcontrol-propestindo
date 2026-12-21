@@ -75,6 +75,7 @@ func (s *Server) Routes() http.Handler {
 		r.With(admins).Method(http.MethodGet, "/users", h(s.listUsers))
 		r.With(admins).Method(http.MethodPost, "/users", h(s.createUser))
 		r.With(admins).Method(http.MethodPatch, "/users/{id}", h(s.updateUser))
+		r.With(admins).Method(http.MethodDelete, "/users/{id}", h(s.deleteUser))
 
 		// Update server (super admin)
 		r.Route("/system/update", func(r chi.Router) {
@@ -92,12 +93,15 @@ func (s *Server) Routes() http.Handler {
 			r.With(staff).Method(http.MethodGet, "/{id}", h(s.masterGet))
 			r.With(admins).Method(http.MethodPatch, "/{id}", h(s.masterUpdate))
 			r.With(admins).Method(http.MethodDelete, "/{id}", h(s.masterDelete))
+			r.With(admins).Method(http.MethodGet, "/{id}/delete-impact", h(s.deleteImpact))
 		})
 
 		// Kunjungan
 		r.With(staff).Method(http.MethodGet, "/visits", h(s.listVisits))
 		r.With(staff).Method(http.MethodPost, "/visits", h(s.createVisit))
 		r.With(staff).Method(http.MethodPatch, "/visits/{id}", h(s.updateVisit))
+		r.With(admins).Method(http.MethodDelete, "/visits/{id}", h(s.deleteVisit))
+		r.With(auth.Require(auth.Staff...)).Method(http.MethodGet, "/trend", h(s.siteTrend))
 		r.Method(http.MethodGet, "/visits/{id}", h(s.getVisit))
 		r.Method(http.MethodGet, "/visits/{id}/bundle", h(s.visitBundle))
 		r.Method(http.MethodGet, "/visits/{id}/pdf", h(s.visitPDF))
@@ -122,6 +126,7 @@ func (s *Server) Routes() http.Handler {
 			r.Method(http.MethodGet, "/visits", h(s.portalVisits))
 			r.Method(http.MethodGet, "/reports", h(s.portalReports))
 			r.Method(http.MethodGet, "/recommendations", h(s.portalRecommendations))
+			r.Method(http.MethodGet, "/trend", h(s.siteTrend))
 			r.Method(http.MethodPatch, "/recommendations/{id}", h(s.portalUpdateRecommendation))
 		})
 	})

@@ -4,11 +4,12 @@ import { useRoute } from 'vue-router'
 import { api } from '../lib/api'
 import MasterTable from '../components/MasterTable.vue'
 import Icon from '../components/Icon.vue'
+import TrendChart from '../components/TrendChart.vue'
 const route = useRoute()
 const site = ref(null)
-const tab = ref('areas')
+const tab = ref('trend')
 onMounted(async () => { site.value = await api('/master/sites/' + route.params.id) })
-const tabs = [['areas', 'Area', 'layers'], ['stations', 'Stasiun monitoring', 'radar'], ['site-contacts', 'Kontak PIC', 'phone']]
+const tabs = [['trend', 'Grafik temuan', 'chart'], ['areas', 'Area', 'layers'], ['stations', 'Stasiun monitoring', 'radar'], ['site-contacts', 'Kontak PIC', 'phone']]
 </script>
 
 <template>
@@ -24,6 +25,7 @@ const tabs = [['areas', 'Area', 'layers'], ['stations', 'Stasiun monitoring', 'r
       <button v-for="[k, l, ic] in tabs" :key="k" :class="{ active: tab === k }" @click="tab = k"><Icon :name="ic" />{{ l }}</button>
     </nav>
     <p v-if="tab === 'stations'" class="notice blue" style="margin-bottom: 14px"><Icon name="qr" />Isi QR dicetak sebagai stiker dan ditempel di alat. Teknisi memindainya dari aplikasi HP atau web.</p>
-    <MasterTable :resource="tab" :fixed="{ site_id: site.id }" :key="tab" />
+    <TrendChart v-if="tab === 'trend'" :site-id="site.id" />
+    <MasterTable v-else :resource="tab" :fixed="{ site_id: site.id }" :key="tab" />
   </div>
 </template>

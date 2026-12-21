@@ -46,10 +46,10 @@ export async function draft(visitId, doc) {
     started_at: r?.started_at || null,
     pic_name: r?.pic_name || doc.pic?.name || null,
     general_notes: r?.general_notes || null,
-    findings: rows('findings', ['id', 'pest_type_id', 'area_id', 'area_text', 'level', 'is_active', 'remarks']),
+    findings: rows('findings', ['id', 'pest_type_id', 'area_id', 'area_text', 'level', 'pest_count', 'is_active', 'remarks']),
     treatments: rows('treatments', ['id', 'method_id', 'area_id', 'area_text', 'chemical_id', 'dose_text', 'quantity_used', 'equipment']),
     recommendations: rows('recommendations', ['id', 'category', 'risk_finding', 'recommendation']),
-    station_checks: rows('station_checks', ['id', 'station_id', 'status', 'bait_consumption', 'finding']),
+    station_checks: rows('station_checks', ['id', 'station_id', 'status', 'bait_consumption', 'catch_count', 'finding']),
     photos: [],
     signatures: {},
   }

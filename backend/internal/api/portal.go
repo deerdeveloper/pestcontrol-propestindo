@@ -29,6 +29,7 @@ func (s *Server) portalVisits(w http.ResponseWriter, r *http.Request) error {
 	var out []byte
 	err := s.db.QueryRow(r.Context(), `SELECT coalesce(jsonb_agg(jsonb_build_object('id', v.id,
 		'scheduled_date', v.scheduled_date, 'visit_type', v.visit_type, 'status', v.status,
+		'visit_type_name', (SELECT name_id FROM visit_types WHERE code = v.visit_type),
 		'site_name', s.name, 'technician_name', u.name) ORDER BY v.scheduled_date), '[]')
 		FROM visits v JOIN sites s ON s.id = v.site_id LEFT JOIN users u ON u.id = v.technician_id
 		WHERE s.customer_id = $1 AND v.status IN ('scheduled','in_progress') AND v.scheduled_date >= current_date - 7`,
@@ -44,6 +45,7 @@ func (s *Server) portalReports(w http.ResponseWriter, r *http.Request) error {
 	var out []byte
 	err := s.db.QueryRow(r.Context(), `SELECT coalesce(jsonb_agg(jsonb_build_object('visit_id', v.id,
 		'report_no', rp.report_no, 'scheduled_date', v.scheduled_date, 'visit_type', v.visit_type,
+		'visit_type_name', (SELECT name_id FROM visit_types WHERE code = v.visit_type),
 		'site_id', s.id, 'site_name', s.name, 'technician_name', u.name, 'published_at', rp.published_at,
 		'active_findings', (SELECT count(*) FROM report_findings f WHERE f.report_id = rp.id AND f.is_active AND f.level <> 'none'),
 		'open_recommendations', (SELECT count(*) FROM report_recommendations rc WHERE rc.report_id = rp.id AND rc.customer_status = 'open')

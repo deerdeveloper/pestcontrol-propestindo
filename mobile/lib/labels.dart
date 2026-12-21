@@ -1,4 +1,7 @@
+/// Label cadangan tipe kunjungan. Nama utama diambil dari data master di server
+/// (`visit_type_name`), jadi tipe baru seperti "Rutin Harian" tampil tanpa update aplikasi.
 const visitTypes = {
+  'routine_daily': 'Rutin Harian',
   'routine_monthly': 'Rutin Bulanan',
   'routine_biweekly': 'Rutin Dua Mingguan',
   'emergency': 'Kunjungan Darurat',
@@ -21,3 +24,6 @@ const categories = {
 };
 const stationStatus = {'ok': 'OK', 'check': 'Periksa', 'replace': 'Ganti'};
 const consumption = {'none': 'Tidak ada aktivitas', 'partial': 'Dimakan sebagian', 'total': 'Habis total'};
+
+/// Nama tipe kunjungan dari data kunjungan (API) dengan cadangan label bawaan.
+String visitTypeName(Map v) => (v['visit_type_name'] as String?) ?? visitTypes[v['visit_type']] ?? (v['visit_type'] as String? ?? '-');

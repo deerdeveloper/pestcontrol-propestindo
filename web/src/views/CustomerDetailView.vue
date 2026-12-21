@@ -6,7 +6,7 @@ import MasterTable from '../components/MasterTable.vue'
 import Icon from '../components/Icon.vue'
 import Modal from '../components/Modal.vue'
 import { initials } from '../lib/labels'
-import { toast } from '../lib/ui'
+import { toast, confirmDialog } from '../lib/ui'
 import { useAuth } from '../stores/auth'
 
 const route = useRoute()
@@ -21,6 +21,12 @@ onMounted(async () => {
   customer.value = await api('/master/customers/' + route.params.id)
   if (auth.isAdmin) await loadUsers()
 })
+async function removeUser(u) {
+  if (!(await confirmDialog({ title: 'Hapus akun portal ini?', danger: true, ok: 'Hapus akun',
+    details: [`${u.name} · ${u.email}`, 'Akun langsung tidak bisa login ke portal pelanggan'],
+    message: 'Penghapusan tidak bisa dibatalkan.' }))) return
+  try { await api('/users/' + u.id, { method: 'DELETE' }); toast('Akun portal dihapus'); await loadUsers() } catch (e) { toast(e.message, 'error', 5000) }
+}
 async function addUser() {
   error.value = ''
   busy.value = true
@@ -51,14 +57,15 @@ async function addUser() {
         <button class="btn primary sm" @click="form = { name: '', email: '', password: '' }; error = ''"><Icon name="plus" />Buat akun</button></div>
       <div class="table-wrap">
         <table class="table cards">
-          <thead><tr><th>Nama</th><th>Email</th><th>Status</th></tr></thead>
+          <thead><tr><th>Nama</th><th>Email</th><th>Status</th><th></th></tr></thead>
           <tbody>
             <tr v-for="u in users" :key="u.id">
               <td class="primary"><div class="row"><span class="avatar">{{ initials(u.name) }}</span><b>{{ u.name }}</b></div></td>
               <td data-label="Email">{{ u.email }}</td>
               <td data-label="Status"><span class="badge" :class="u.active ? 'ok' : 'cancelled'">{{ u.active ? 'Aktif' : 'Nonaktif' }}</span></td>
+              <td class="actions"><button class="btn ghost icon sm danger" title="Hapus akun" @click="removeUser(u)"><Icon name="trash" /></button></td>
             </tr>
-            <tr v-if="!users.length" class="empty"><td colspan="3">Belum ada akun portal. Buat akun supaya pelanggan bisa melihat laporan sendiri.</td></tr>
+            <tr v-if="!users.length" class="empty"><td colspan="4">Belum ada akun portal. Buat akun supaya pelanggan bisa melihat laporan sendiri.</td></tr>
           </tbody>
         </table>
       </div>

@@ -126,7 +126,7 @@ function mb(n) { return (n / 1048576).toFixed(1) + ' MB' }
         <div class="card-head"><span class="ic"><Icon name="clock" /></span><h3>Update otomatis</h3></div>
         <div class="card-body stack">
           <label class="check">
-            <input type="checkbox" :checked="up.auto" :disabled="!!busy || !up.enabled" @change="setAuto($event.target.checked)" />
+            <input type="checkbox" class="switch" :checked="up.auto" :disabled="!!busy || !up.enabled" @change="setAuto($event.target.checked)" />
             <span>Pasang versi baru secara otomatis</span>
           </label>
           <p class="muted">

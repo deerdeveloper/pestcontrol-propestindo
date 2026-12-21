@@ -67,10 +67,10 @@ class Repository {
       'started_at': r?['started_at'],
       'pic_name': r?['pic_name'] ?? doc['pic']?['name'],
       'general_notes': r?['general_notes'],
-      'findings': rows('findings', ['id', 'pest_type_id', 'area_id', 'area_text', 'level', 'is_active', 'remarks']),
+      'findings': rows('findings', ['id', 'pest_type_id', 'area_id', 'area_text', 'level', 'pest_count', 'is_active', 'remarks']),
       'treatments': rows('treatments', ['id', 'method_id', 'area_id', 'area_text', 'chemical_id', 'dose_text', 'quantity_used', 'equipment']),
       'recommendations': rows('recommendations', ['id', 'category', 'risk_finding', 'recommendation']),
-      'station_checks': rows('station_checks', ['id', 'station_id', 'status', 'bait_consumption', 'finding']),
+      'station_checks': rows('station_checks', ['id', 'station_id', 'status', 'bait_consumption', 'catch_count', 'finding']),
       'photos': <Map<String, dynamic>>[],
       'signatures': <String, dynamic>{},
     };

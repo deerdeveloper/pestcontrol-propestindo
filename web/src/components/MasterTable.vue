@@ -5,8 +5,9 @@ import { useRouter } from 'vue-router'
 import { api } from '../lib/api'
 import { masters } from '../lib/masters'
 import { useAuth } from '../stores/auth'
-import { confirmDialog, toast } from '../lib/ui'
+import { confirmDialog, promptDialog, toast } from '../lib/ui'
 import Icon from './Icon.vue'
+import UiSelect from './UiSelect.vue'
 import Modal from './Modal.vue'
 import EmptyState from './EmptyState.vue'
 
@@ -94,8 +95,29 @@ async function save() {
   }
 }
 
+// Pelanggan & lokasi ikut menghapus jadwal kunjungan dan laporannya, jadi konfirmasinya
+// menampilkan jumlah data yang ikut terhapus dan meminta nama diketik ulang.
+const cascades = { customers: 'pelanggan', sites: 'lokasi' }
 async function remove(row) {
-  if (!(await confirmDialog({ title: 'Hapus data ini?', message: 'Data yang dihapus tidak bisa dikembalikan.', ok: 'Hapus', danger: true }))) return
+  const label = row[fields.value[0]?.key] ?? ''
+  let ok
+  if (cascades[props.resource]) {
+    let n = {}
+    try { n = await api(`/master/${props.resource}/${row.id}/delete-impact`) } catch (e) { toast(e.message, 'error', 5000); return }
+    const details = [
+      props.resource === 'customers' ? `${n.sites} lokasi beserta area, stasiun monitoring, dan kontak PIC` : 'Area, stasiun monitoring, dan kontak PIC lokasi ini',
+      `${n.visits} jadwal kunjungan, termasuk ${n.reports} laporan yang sudah terbit (PDF dan foto ikut terhapus)`,
+      ...(props.resource === 'customers' ? [`${n.users} akun portal pelanggan`] : []),
+    ]
+    ok = await promptDialog({
+      title: `Hapus ${cascades[props.resource]} "${label}"?`, danger: true, ok: 'Hapus permanen', multiline: false,
+      message: 'Data berikut ikut terhapus dan tidak bisa dikembalikan:', details,
+      label: `Ketik "${label}" untuk konfirmasi`, placeholder: label, match: String(label),
+    })
+  } else {
+    ok = await confirmDialog({ title: 'Hapus data ini?', message: `"${label}" akan dihapus dan tidak bisa dikembalikan.`, ok: 'Hapus', danger: true })
+  }
+  if (ok === null || ok === false) return
   try { await api(`/master/${props.resource}/${row.id}`, { method: 'DELETE' }); toast('Data dihapus'); await load() } catch (e) { toast(e.message, 'error', 5000) }
 }
 function open(row) { if (props.linkTo) router.push(props.linkTo(row)) }
@@ -135,18 +157,14 @@ function open(row) { if (props.linkTo) router.push(props.linkTo(row)) }
     <Modal v-if="editing" :title="(editing.id ? 'Ubah ' : 'Tambah ') + conf.title.toLowerCase()" @close="editing = null">
       <form :id="'mf-' + resource" class="form-grid" @submit.prevent="save">
         <label v-for="f in fields" :key="f.key" class="field" :class="{ check: f.type === 'bool', full: f.type === 'tags' || f.key === 'address' || f.key === 'billing_address' }">
-          <template v-if="f.type === 'bool'"><input type="checkbox" v-model="editing[f.key]" /><span>{{ f.label }}</span></template>
+          <template v-if="f.type === 'bool'"><input type="checkbox" class="switch" v-model="editing[f.key]" /><span>{{ f.label }}</span></template>
           <template v-else>
             <span>{{ f.label }}<b v-if="f.required"> *</b></span>
             <input v-if="f.readonly" :value="editing[f.key] ?? 'otomatis'" disabled />
-            <select v-else-if="f.type === 'select'" v-model="editing[f.key]">
-              <option v-for="(l, k) in f.options" :key="k" :value="k">{{ l }}</option>
-            </select>
-            <select v-else-if="f.type === 'ref'" v-model="editing[f.key]">
-              <option :value="null">-</option>
-              <option v-for="o in refs[f.key]" :key="o.id" :value="o.id">{{ o[f.refLabel] }}</option>
-            </select>
-            <input v-else :type="f.type === 'number' ? 'number' : 'text'" step="any" v-model="editing[f.key]" />
+            <UiSelect v-else-if="f.type === 'select'" v-model="editing[f.key]" :options="f.options" />
+            <UiSelect v-else-if="f.type === 'ref'" v-model="editing[f.key]" :required="f.required" :placeholder="'Pilih ' + f.label.toLowerCase()"
+              :options="[...(f.required ? [] : [{ value: null, label: '-' }]), ...(refs[f.key] || []).map((o) => ({ value: o.id, label: o[f.refLabel] }))]" />
+            <input v-else :type="f.type === 'number' ? 'number' : 'text'" step="any" :inputmode="f.type === 'number' ? 'decimal' : null" v-model="editing[f.key]" />
             <small v-if="f.hint">{{ f.hint }}</small>
           </template>
         </label>

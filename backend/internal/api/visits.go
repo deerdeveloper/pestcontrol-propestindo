@@ -70,13 +70,14 @@ func (s *Server) visitFor(r *http.Request, check func(auth.User, visitInfo) bool
 }
 
 const visitListSQL = `SELECT coalesce(jsonb_agg(jsonb_build_object(
-		'id', v.id, 'visit_type', v.visit_type, 'scheduled_date', v.scheduled_date, 'status', v.status,
+		'id', v.id, 'visit_type', v.visit_type, 'visit_type_name', coalesce(vt.name_id, v.visit_type), 'scheduled_date', v.scheduled_date, 'status', v.status,
 		'notes', v.notes, 'site_id', s.id, 'site_name', s.name, 'site_address', s.address,
 		'customer_id', c.id, 'customer_name', c.name, 'technician_id', u.id, 'technician_name', u.name,
 		'report_no', r.report_no, 'submitted_at', r.submitted_at, 'published_at', r.published_at
 	) ORDER BY v.scheduled_date, c.name), '[]')
 	FROM visits v JOIN sites s ON s.id = v.site_id JOIN customers c ON c.id = s.customer_id
-	LEFT JOIN users u ON u.id = v.technician_id LEFT JOIN visit_reports r ON r.visit_id = v.id`
+	LEFT JOIN users u ON u.id = v.technician_id LEFT JOIN visit_reports r ON r.visit_id = v.id
+	LEFT JOIN visit_types vt ON vt.code = v.visit_type`
 
 func (s *Server) listVisits(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
@@ -127,6 +128,9 @@ func (s *Server) createVisit(w http.ResponseWriter, r *http.Request) error {
 	if err := s.checkTechnician(r.Context(), in.TechnicianID); err != nil {
 		return err
 	}
+	if err := s.checkVisitType(r.Context(), in.VisitType, ""); err != nil {
+		return err
+	}
 	var id string
 	err := s.db.QueryRow(r.Context(), `INSERT INTO visits (site_id, technician_id, visit_type, scheduled_date, notes)
 		VALUES ($1, $2, $3, $4::date, $5) RETURNING id`,
@@ -152,6 +156,23 @@ func (s *Server) checkTechnician(ctx context.Context, id *string) error {
 	return nil
 }
 
+// checkVisitType memastikan tipe kunjungan ada di master dan masih aktif.
+// Tipe yang sudah nonaktif tetap boleh dipakai oleh kunjungan yang memang sudah memakainya.
+func (s *Server) checkVisitType(ctx context.Context, code *string, visitID string) error {
+	if code == nil {
+		return nil
+	}
+	var ok bool
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM visit_types WHERE code = $1
+		AND (active OR EXISTS(SELECT 1 FROM visits WHERE id::text = $2 AND visit_type = $1)))`, *code, visitID).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return httpx.E(http.StatusBadRequest, "tipe kunjungan tidak ditemukan atau tidak aktif")
+	}
+	return nil
+}
+
 func (s *Server) updateVisit(w http.ResponseWriter, r *http.Request) error {
 	var in visitInput
 	if err := httpx.Decode(r, &in); err != nil {
@@ -169,6 +190,9 @@ func (s *Server) updateVisit(w http.ResponseWriter, r *http.Request) error {
 		return httpx.E(http.StatusBadRequest, "status hanya bisa diubah ke 'cancelled' atau 'scheduled' di sini")
 	}
 	if err := s.checkTechnician(r.Context(), in.TechnicianID); err != nil {
+		return err
+	}
+	if err := s.checkVisitType(r.Context(), in.VisitType, v.ID); err != nil {
 		return err
 	}
 	_, err = s.db.Exec(r.Context(), `UPDATE visits SET technician_id = coalesce($2, technician_id),
@@ -230,7 +254,7 @@ func (s *Server) visitBundle(w http.ResponseWriter, r *http.Request) error {
 			             FROM site_contacts c WHERE c.site_id = (SELECT site_id FROM vv)),
 			'previous_visit_date', (SELECT scheduled_date FROM last_report),
 			'previous_findings', (SELECT coalesce(jsonb_agg(jsonb_build_object('pest_name_id', p.name_id,
-			             'area_name', coalesce(a.name, f.area_text), 'level', f.level, 'is_active', f.is_active)), '[]')
+			             'area_name', coalesce(a.name, f.area_text), 'level', f.level, 'pest_count', f.pest_count, 'is_active', f.is_active)), '[]')
 			             FROM report_findings f JOIN pest_types p ON p.id = f.pest_type_id
 			             LEFT JOIN areas a ON a.id = f.area_id WHERE f.report_id = (SELECT id FROM last_report)),
 			'open_recommendations', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', rc.id, 'category', rc.category,

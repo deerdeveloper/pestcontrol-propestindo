@@ -2,10 +2,13 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, fileUrl } from '../lib/api'
-import { visitTypes, fmtDate } from '../lib/labels'
+import { fmtDate } from '../lib/labels'
+import { visitTypeName } from '../lib/visitTypes'
 import { useAuth } from '../stores/auth'
 import Icon from '../components/Icon.vue'
 import EmptyState from '../components/EmptyState.vue'
+import UiSelect from '../components/UiSelect.vue'
+import TrendChart from '../components/TrendChart.vue'
 const auth = useAuth()
 const router = useRouter()
 const sites = ref([])
@@ -20,6 +23,8 @@ onMounted(async () => {
   loading.value = false
 })
 const openRecs = computed(() => reports.value.reduce((n, r) => n + (r.open_recommendations || 0), 0))
+// Grafik memakai lokasi yang dipilih, atau lokasi pertama bila pelanggan hanya punya satu lokasi.
+const chartSite = computed(() => siteId.value || (sites.value.length === 1 ? sites.value[0].id : ''))
 const activeFindings = computed(() => reports.value[0]?.active_findings ?? 0)
 </script>
 
@@ -40,15 +45,16 @@ const activeFindings = computed(() => reports.value[0]?.active_findings ?? 0)
     <div class="visit-cards">
       <div v-for="v in visits" :key="v.id" class="card vc">
         <div class="date"><b>{{ v.scheduled_date.slice(8) }}</b><small>{{ new Date(v.scheduled_date + 'T00:00:00').toLocaleDateString('id-ID', { month: 'short' }) }}</small></div>
-        <div class="grow"><b>{{ v.site_name }}</b><small>{{ visitTypes[v.visit_type] }}</small><small><Icon name="user" :size="13" /> {{ v.technician_name || 'Teknisi belum ditentukan' }}</small></div>
+        <div class="grow"><b>{{ v.site_name }}</b><small>{{ visitTypeName(v) }}</small><small><Icon name="user" :size="13" /> {{ v.technician_name || 'Teknisi belum ditentukan' }}</small></div>
       </div>
       <div v-if="!visits.length && !loading" class="card"><EmptyState icon="calendar" title="Belum ada jadwal kunjungan" /></div>
     </div>
 
     <div class="section-title"><h2>Laporan kunjungan</h2>
-      <select v-if="sites.length > 1" v-model="siteId" style="width: auto" @change="loadReports"><option value="">Semua lokasi</option>
-        <option v-for="s in sites" :key="s.id" :value="s.id">{{ s.name }}</option></select>
+      <UiSelect v-if="sites.length > 1" v-model="siteId" size="sm" icon="map-pin" style="width: auto; min-width: 200px"
+        :options="[{ value: '', label: 'Semua lokasi' }, ...sites.map((s) => ({ value: s.id, label: s.name }))]" @change="loadReports" />
     </div>
+    <TrendChart v-if="chartSite" :site-id="chartSite" portal style="margin-bottom: 16px" />
     <div class="table-wrap">
       <table class="table cards">
         <thead><tr><th>No laporan</th><th>Tanggal</th><th>Lokasi</th><th>Temuan aktif</th><th>Rekomendasi terbuka</th><th></th></tr></thead>

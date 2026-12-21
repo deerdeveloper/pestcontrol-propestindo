@@ -2,10 +2,11 @@
 import { ref, computed, onMounted } from 'vue'
 import { api } from '../lib/api'
 import { roles, initials } from '../lib/labels'
-import { toast } from '../lib/ui'
+import { toast, confirmDialog } from '../lib/ui'
 import { useAuth } from '../stores/auth'
 import Icon from '../components/Icon.vue'
 import Modal from '../components/Modal.vue'
+import UiSelect from '../components/UiSelect.vue'
 const auth = useAuth()
 const users = ref([])
 const form = ref(null)
@@ -31,6 +32,24 @@ async function save() {
     await load()
   } catch (e) { error.value = e.message } finally { busy.value = false }
 }
+// Super admin boleh menghapus siapa saja (termasuk super admin lain), admin hanya level di bawahnya.
+// Akun sendiri tidak bisa dihapus. Aturan yang sama dicek ulang di server.
+const rank = { super_admin: 4, admin: 3, supervisor: 2, technician: 1, customer: 1 }
+const orig = (f) => users.value.find((x) => x.id === f.id) || f
+const canDelete = (u) => u.id !== auth.user.id && (auth.user.role === 'super_admin' || rank[auth.user.role] > rank[u.role])
+async function remove(u) {
+  const details = [`${u.name} · ${u.email} · ${roles[u.role]}`, 'Akun langsung tidak bisa login dan hilang dari daftar']
+  if (u.role === 'technician') details.push('Kunjungan yang belum selesai milik teknisi ini menjadi "belum ditugaskan"')
+  details.push('Laporan lama tetap utuh dan tetap mencantumkan namanya')
+  if (!(await confirmDialog({ title: 'Hapus pengguna ini?', danger: true, ok: 'Hapus pengguna', details,
+    message: 'Penghapusan tidak bisa dibatalkan. Email ini bisa dipakai lagi untuk akun baru.' }))) return
+  try {
+    const r = await api('/users/' + u.id, { method: 'DELETE' })
+    form.value = null
+    toast(r?.unassigned_visits ? `Pengguna dihapus. ${r.unassigned_visits} kunjungan perlu ditugaskan ulang.` : 'Pengguna dihapus', 'ok', 5000)
+    await load()
+  } catch (e) { toast(e.message, 'error', 5000) }
+}
 </script>
 
 <template>
@@ -54,7 +73,8 @@ async function save() {
             <td data-label="Kode">{{ u.technician_code || '—' }}</td>
             <td data-label="No HP">{{ u.phone || '—' }}</td>
             <td data-label="Status"><span class="badge" :class="u.active ? 'ok' : 'cancelled'">{{ u.active ? 'Aktif' : 'Nonaktif' }}</span></td>
-            <td class="actions"><button class="btn ghost icon sm" title="Ubah" @click.stop="startEdit(u)"><Icon name="edit" /></button></td>
+            <td class="actions"><button class="btn ghost icon sm" title="Ubah" @click.stop="startEdit(u)"><Icon name="edit" /></button>
+              <button v-if="canDelete(u)" class="btn ghost icon sm danger" title="Hapus" @click.stop="remove(u)"><Icon name="trash" /></button></td>
           </tr>
         </tbody>
       </table>
@@ -64,14 +84,15 @@ async function save() {
         <label class="field"><span>Nama <b>*</b></span><input v-model="form.name" required /></label>
         <label class="field"><span>Email <b>*</b></span><input v-model="form.email" type="email" required /></label>
         <label class="field"><span>No HP</span><input v-model="form.phone" inputmode="tel" /></label>
-        <label class="field"><span>Peran <b>*</b></span><select v-model="form.role">
-          <option v-for="r in (auth.user.role === 'super_admin' ? ['super_admin', ...staffRoles] : staffRoles)" :key="r" :value="r">{{ roles[r] }}</option></select></label>
+        <label class="field"><span>Peran <b>*</b></span><UiSelect v-model="form.role"
+          :options="(auth.user.role === 'super_admin' ? ['super_admin', ...staffRoles] : staffRoles).map((r) => ({ value: r, label: roles[r] }))" /></label>
         <label v-if="form.role === 'technician'" class="field"><span>Kode teknisi</span><input v-model="form.technician_code" placeholder="P015" /></label>
         <label class="field"><span>{{ form.id ? 'Password baru' : 'Password' }}<b v-if="!form.id"> *</b></span><input v-model="form.password" :required="!form.id" minlength="8" :placeholder="form.id ? 'Kosongkan jika tidak diubah' : 'Minimal 8 karakter'" /></label>
-        <label v-if="form.id" class="field check full"><input type="checkbox" v-model="form.active" /><span>Akun aktif</span></label>
+        <label v-if="form.id" class="field check full"><input type="checkbox" class="switch" v-model="form.active" /><span>Akun aktif</span></label>
         <p v-if="error" class="notice red full"><Icon name="alert" />{{ error }}</p>
       </form>
-      <template #foot><button type="button" class="btn" @click="form = null">Batal</button><button form="user-form" class="btn primary" :disabled="busy">Simpan</button></template>
+      <template #foot><button v-if="form.id && canDelete(orig(form))" type="button" class="btn danger" style="margin-right: auto" @click="remove(orig(form))"><Icon name="trash" />Hapus</button>
+        <button type="button" class="btn" @click="form = null">Batal</button><button form="user-form" class="btn primary" :disabled="busy">Simpan</button></template>
     </Modal>
   </div>
 </template>

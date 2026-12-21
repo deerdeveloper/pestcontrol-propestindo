@@ -59,7 +59,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
 	var out []byte
 	err := s.db.QueryRow(r.Context(), `SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.name), '[]') FROM (
-		SELECT `+userCols+` FROM users WHERE ($1 = '' OR role = $1) AND ($2 = '' OR customer_id::text = $2)) t`,
+		SELECT `+userCols+` FROM users WHERE deleted_at IS NULL AND ($1 = '' OR role = $1) AND ($2 = '' OR customer_id::text = $2)) t`,
 		r.URL.Query().Get("role"), r.URL.Query().Get("customer_id")).Scan(&out)
 	if err != nil {
 		return err
@@ -129,7 +129,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
 		email = coalesce(lower($2), email), password_hash = coalesce($3, password_hash), name = coalesce($4, name),
 		phone = coalesce($5, phone), role = coalesce($6, role), technician_code = coalesce($7, technician_code),
 		customer_id = coalesce($8, customer_id), active = coalesce($9, active), updated_at = now()
-		WHERE id = $1 RETURNING to_jsonb((SELECT t FROM (SELECT `+userCols+`) t))`,
+		WHERE id = $1 AND deleted_at IS NULL RETURNING to_jsonb((SELECT t FROM (SELECT `+userCols+`) t))`,
 		chi.URLParam(r, "id"), in.Email, hash, in.Name, in.Phone, in.Role, in.TechnicianCode, in.CustomerID, in.Active).Scan(&out)
 	if err != nil {
 		return err

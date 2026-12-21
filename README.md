@@ -28,6 +28,13 @@ Sudah ada:
   `PPI/LKP/YYYY/MM/NNNN` dan membuat PDF dua bahasa bergaya contoh laporan PPC.
 - Portal pelanggan: jadwal berikutnya, daftar laporan + unduh PDF, rekomendasi yang bisa
   ditandai "sudah dikerjakan".
+- Hapus data (admin/super admin) dengan konfirmasi: pengguna (super admin boleh semua termasuk super admin
+  lain, admin hanya level di bawahnya; akun sendiri tidak bisa), kunjungan (wajib isi alasan, tercatat di
+  audit log), pelanggan/lokasi (ketik ulang nama; kunjungan dan laporannya ikut terhapus).
+- Master tipe kunjungan (termasuk "Rutin Harian"), bisa ditambah dari menu Data master.
+- Jumlah temuan (angka) per temuan hama dan jumlah tangkapan per stasiun, dengan grafik per kunjungan
+  (Kunjungan ke-1, ke-2, dst) di detail lokasi dan portal pelanggan.
+- Komponen form web bergaya sendiri (UiSelect, UiDate, UiNumber, checkbox/saklar), bukan bawaan browser.
 
 Belum (fase 2): kontrak dengan jadwal otomatis, kirim email, notifikasi push, dashboard tren,
 permintaan kunjungan darurat dari portal, ekspor Excel, penyimpanan file di S3.

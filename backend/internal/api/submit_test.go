@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/propestindo/pestcontrol/internal/auth"
 	"github.com/propestindo/pestcontrol/internal/config"
@@ -32,6 +33,8 @@ type testEnv struct {
 	srv   *httptest.Server
 	token string
 	visit string
+	pool  *pgxpool.Pool
+	ids   map[string]string // customer, site, tech
 }
 
 func newTestEnv(t *testing.T) *testEnv {
@@ -71,7 +74,8 @@ func newTestEnv(t *testing.T) *testEnv {
 	srv := httptest.NewServer(s.Routes())
 	t.Cleanup(srv.Close)
 
-	e := &testEnv{t: t, srv: srv, visit: visit}
+	e := &testEnv{t: t, srv: srv, visit: visit, pool: pool,
+		ids: map[string]string{"customer": customer, "site": site, "tech": tech}}
 	var login struct{ Token string }
 	e.json(http.MethodPost, "/api/auth/login", map[string]string{"email": email, "password": "rahasia123"}, http.StatusOK, &login)
 	e.token = login.Token

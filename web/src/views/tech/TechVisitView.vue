@@ -7,7 +7,8 @@ import { useRoute, useRouter } from 'vue-router'
 import * as repo from '../../lib/tech/repo'
 import { uuid } from '../../lib/tech/repo'
 import { sync, stateOf, flushVisit, run, pendingCount } from '../../lib/tech/sync'
-import { visitTypes, visitStatus, levels, categories, stationStatus, consumption, fmtDate, fmtTime } from '../../lib/labels'
+import { visitStatus, levels, categories, stationStatus, consumption, fmtDate, fmtTime } from '../../lib/labels'
+import { visitTypeName } from '../../lib/visitTypes'
 import { confirmDialog, toast } from '../../lib/ui'
 import Icon from '../../components/Icon.vue'
 import Modal from '../../components/Modal.vue'
@@ -15,6 +16,8 @@ import StatusBadge from '../../components/StatusBadge.vue'
 import SignaturePad from '../../components/SignaturePad.vue'
 import QrScanner from '../../components/QrScanner.vue'
 import EmptyState from '../../components/EmptyState.vue'
+import UiSelect from '../../components/UiSelect.vue'
+import UiNumber from '../../components/UiNumber.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -74,6 +77,7 @@ const chems = computed(() => opts('chemicals', 'trade_name'))
 const areas = computed(() => Object.fromEntries((bundle.value.areas || []).map((a) => [a.id, a.name])))
 const stations = computed(() => bundle.value.stations || [])
 const nameOf = (m, id, fb) => m[id] || fb || '-'
+const toOpts = (m, first = []) => [...first, ...Object.entries(m).map(([value, label]) => ({ value, label }))]
 const checkOf = (s) => d.value.station_checks.find((c) => c.station_id === s.id)
 
 // ---------- Foto ----------
@@ -318,7 +322,7 @@ const mapsUrl = computed(() => doc.value ? 'https://www.google.com/maps/search/?
             <dl class="kv">
               <dt>Lokasi</dt><dd>{{ doc.site.name }}<small class="block muted">{{ doc.site.address }}</small>
                 <a :href="mapsUrl" target="_blank" rel="noopener" class="link-btn small"><Icon name="map-pin" :size="14" />Buka peta</a></dd>
-              <dt>Tanggal</dt><dd>{{ fmtDate(doc.visit.scheduled_date) }} · {{ visitTypes[doc.visit.visit_type] }}</dd>
+              <dt>Tanggal</dt><dd>{{ fmtDate(doc.visit.scheduled_date) }} · {{ visitTypeName(doc.visit) }}</dd>
               <dt>Status</dt><dd>{{ visitStatus[status] }}</dd>
               <dt v-if="d.started_at">Mulai</dt><dd v-if="d.started_at">{{ fmtTime(d.started_at) }} WIB</dd>
             </dl>
@@ -335,7 +339,7 @@ const mapsUrl = computed(() => doc.value ? 'https://www.google.com/maps/search/?
           </div>
           <div v-if="bundle.previous_findings?.length" class="t-card sec">
             <h3 class="h">Temuan kunjungan sebelumnya <small class="muted">({{ fmtDate(bundle.previous_visit_date) }})</small></h3>
-            <div v-for="(f, i) in bundle.previous_findings" :key="i" class="li"><Icon name="bug" :size="15" /><span class="grow">{{ f.pest_name_id }} di {{ f.area_name || '-' }}</span><span class="badge" :class="lvlClass[f.level]">{{ levels[f.level] }}</span></div>
+            <div v-for="(f, i) in bundle.previous_findings" :key="i" class="li"><Icon name="bug" :size="15" /><span class="grow">{{ f.pest_name_id }} di {{ f.area_name || '-' }}<template v-if="f.pest_count != null"> · {{ f.pest_count }}</template></span><span class="badge" :class="lvlClass[f.level]">{{ levels[f.level] }}</span></div>
           </div>
           <div v-if="bundle.open_recommendations?.length" class="t-card sec">
             <h3 class="h">Rekomendasi belum dikerjakan pelanggan</h3>
@@ -347,7 +351,7 @@ const mapsUrl = computed(() => doc.value ? 'https://www.google.com/maps/search/?
         <template v-if="['findings', 'treatments', 'recommendations'].includes(tab)">
           <div v-for="r in d[tab]" :key="r.id" class="t-card item" @click="canEdit && edit(tab, r)">
             <template v-if="tab === 'findings'">
-              <div class="row"><b class="grow">{{ nameOf(pests, r.pest_type_id) }}</b><span class="badge" :class="lvlClass[r.level]">{{ levels[r.level] }}</span></div>
+              <div class="row"><b class="grow">{{ nameOf(pests, r.pest_type_id) }}</b><span v-if="r.pest_count != null" class="count-pill">{{ r.pest_count }}</span><span class="badge" :class="lvlClass[r.level]">{{ levels[r.level] }}</span></div>
               <small class="muted">{{ nameOf(areas, r.area_id, r.area_text) }} · {{ r.is_active ? 'Aktif' : 'Tidak aktif' }}</small>
               <p v-if="r.remarks" class="small">{{ r.remarks }}</p>
               <div class="strip" @click.stop>
@@ -379,7 +383,7 @@ const mapsUrl = computed(() => doc.value ? 'https://www.google.com/maps/search/?
           <button v-for="s in stations" :key="s.id" class="t-card station" :disabled="!canEdit" @click="editStation(s)">
             <Icon :name="checkOf(s) ? 'check-circle' : 'circle'" :class="checkOf(s) ? (checkOf(s).status === 'ok' ? 'ok' : 'warn') : 'todo'" />
             <span class="grow"><b>{{ s.code }} · {{ s.equipment_type }}</b>
-              <small class="block muted">{{ checkOf(s) ? `${stationStatus[checkOf(s).status]} · ${consumption[checkOf(s).bait_consumption]}` : s.area_name || '-' }}</small></span>
+              <small class="block muted">{{ checkOf(s) ? `${stationStatus[checkOf(s).status]} · ${consumption[checkOf(s).bait_consumption]}${checkOf(s).catch_count != null ? ' · ' + checkOf(s).catch_count + ' tangkapan' : ''}` : s.area_name || '-' }}</small></span>
             <span v-if="checkOf(s)" class="badge" :class="stClass[checkOf(s).status]">{{ stationStatus[checkOf(s).status] }}</span>
           </button>
           <div v-if="!stations.length" class="t-card"><EmptyState icon="radar" title="Lokasi ini belum punya stasiun monitoring" /></div>
@@ -446,19 +450,21 @@ const mapsUrl = computed(() => doc.value ? 'https://www.google.com/maps/search/?
     <Modal v-if="form" :title="form.title" @close="form = null">
       <form id="row-form" class="stack" @submit.prevent="saveForm">
         <template v-if="form.kind === 'findings'">
-          <label class="field"><span>Hama <b>*</b></span><select v-model="form.m.pest_type_id"><option :value="undefined" disabled>Pilih jenis hama</option><option v-for="(l, k) in pests" :key="k" :value="k">{{ l }}</option></select></label>
-          <label class="field"><span>Area</span><select v-model="form.m.area_id"><option :value="null">Lokasi lain…</option><option v-for="(l, k) in areas" :key="k" :value="k">{{ l }}</option></select></label>
+          <label class="field"><span>Hama <b>*</b></span><UiSelect v-model="form.m.pest_type_id" :options="toOpts(pests)" placeholder="Pilih jenis hama" icon="bug" /></label>
+          <label class="field"><span>Area</span><UiSelect v-model="form.m.area_id" :options="toOpts(areas, [{ value: null, label: 'Lokasi lain…' }])" placeholder="Pilih area" icon="map-pin" /></label>
           <label v-if="!form.m.area_id" class="field"><span>Lokasi lain (jika tidak ada di daftar)</span><input v-model="form.m.area_text" /></label>
+          <div class="field"><span>Jumlah temuan (ekor / titik)</span><UiNumber v-model="form.m.pest_count" placeholder="Isi angka" />
+            <small>Angka ini dipakai untuk grafik perbandingan antar kunjungan.</small></div>
           <div class="field"><span>Tingkat infestasi</span>
             <div class="chips"><button v-for="(l, k) in levels" :key="k" type="button" :class="['chip', lvlClass[k], { on: form.m.level === k }]" @click="form.m.level = k">{{ l }}</button></div></div>
-          <label class="check"><input type="checkbox" v-model="form.m.is_active" /><span>Hama masih aktif</span></label>
+          <label class="check"><input type="checkbox" class="switch" v-model="form.m.is_active" /><span>Hama masih aktif</span></label>
           <label class="field"><span>Keterangan</span><textarea v-model="form.m.remarks" rows="2" /></label>
         </template>
         <template v-else-if="form.kind === 'treatments'">
-          <label class="field"><span>Metode <b>*</b></span><select v-model="form.m.method_id" @change="suggestDose"><option :value="undefined" disabled>Pilih metode</option><option v-for="(l, k) in methods" :key="k" :value="k">{{ l }}</option></select></label>
-          <label class="field"><span>Area</span><select v-model="form.m.area_id"><option :value="null">Area lain…</option><option v-for="(l, k) in areas" :key="k" :value="k">{{ l }}</option></select></label>
+          <label class="field"><span>Metode <b>*</b></span><UiSelect v-model="form.m.method_id" :options="toOpts(methods)" placeholder="Pilih metode" icon="spray" @change="suggestDose" /></label>
+          <label class="field"><span>Area</span><UiSelect v-model="form.m.area_id" :options="toOpts(areas, [{ value: null, label: 'Area lain…' }])" placeholder="Pilih area" icon="map-pin" /></label>
           <label v-if="!form.m.area_id" class="field"><span>Area lain</span><input v-model="form.m.area_text" /></label>
-          <label class="field"><span>Bahan kimia</span><select v-model="form.m.chemical_id" @change="suggestDose"><option :value="null">-</option><option v-for="(l, k) in chems" :key="k" :value="k">{{ l }}</option></select></label>
+          <label class="field"><span>Bahan kimia</span><UiSelect v-model="form.m.chemical_id" :options="toOpts(chems, [{ value: null, label: 'Tanpa bahan kimia' }])" placeholder="Pilih bahan kimia" icon="flask" @change="suggestDose" /></label>
           <div class="form-grid">
             <label class="field"><span>Dosis</span><input v-model="form.m.dose_text" /></label>
             <label class="field"><span>Jumlah dipakai</span><input v-model="form.m.quantity_used" /></label>
@@ -477,7 +483,9 @@ const mapsUrl = computed(() => doc.value ? 'https://www.google.com/maps/search/?
             <div class="chips"><button v-for="(l, k) in stationStatus" :key="k" type="button" :class="['chip', stClass[k], { on: form.m.status === k }]" @click="form.m.status = k">{{ l }}</button></div></div>
           <div class="field"><span>Konsumsi umpan</span>
             <div class="chips"><button v-for="(l, k) in consumption" :key="k" type="button" :class="['chip', { on: form.m.bait_consumption === k }]" @click="form.m.bait_consumption = k">{{ l }}</button></div></div>
-          <label class="field"><span>Temuan</span><input v-model="form.m.finding" /></label>
+          <div class="field"><span>Jumlah tangkapan (ekor)</span><UiNumber v-model="form.m.catch_count" placeholder="Isi angka" />
+            <small>Mis. jumlah serangga di ILT/glue trap atau tikus yang tertangkap.</small></div>
+          <label class="field"><span>Temuan / catatan</span><input v-model="form.m.finding" placeholder="Mis. umpan berjamur, alat bergeser" /></label>
         </template>
         <p v-if="form.error" class="notice red"><Icon name="alert" />{{ form.error }}</p>
       </form>
@@ -523,6 +531,7 @@ const mapsUrl = computed(() => doc.value ? 'https://www.google.com/maps/search/?
 </template>
 
 <style scoped>
+.count-pill { min-width: 28px; height: 24px; padding: 0 8px; border-radius: 99px; background: var(--green-800); color: #fff; font-weight: 800; font-size: 12.5px; display: inline-grid; place-items: center; }
 .tv-head { position: sticky; top: 0; z-index: 22; display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--green-950); color: #fff; }
 .tv-head b { display: block; font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tv-head small { display: block; color: #b9d2c1; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

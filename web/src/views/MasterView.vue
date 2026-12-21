@@ -8,7 +8,7 @@ const route = useRoute()
 const resource = computed(() => route.params.resource)
 const tabs = [
   ['pest-types', 'bug'], ['treatment-methods', 'spray'], ['chemicals', 'flask'], ['chemical-doses', 'tag'],
-  ['equipment-types', 'radar'], ['building-types', 'building'],
+  ['visit-types', 'calendar'], ['equipment-types', 'radar'], ['building-types', 'building'],
 ]
 </script>
 

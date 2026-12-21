@@ -176,6 +176,11 @@ class _VisitScreenState extends State<VisitScreen> {
               Pick(label: 'Hama', value: m['pest_type_id'], items: pests, onChanged: (v) => set(() => m['pest_type_id'] = v)),
               Pick(label: 'Area', value: m['area_id'], items: _areas, allowEmpty: true, onChanged: (v) => set(() => m['area_id'] = v)),
               if (m['area_id'] == null) Field(label: 'Lokasi lain (jika tidak ada di daftar)', value: m['area_text'], onChanged: (v) => m['area_text'] = v),
+              NumberField(
+                  label: 'Jumlah temuan (ekor / titik)',
+                  value: (m['pest_count'] as num?)?.toInt(),
+                  helper: 'Dipakai untuk grafik perbandingan antar kunjungan',
+                  onChanged: (v) => m['pest_count'] = v),
               Pick(label: 'Tingkat infestasi', value: m['level'], items: levels, onChanged: (v) => set(() => m['level'] = v)),
               SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Hama masih aktif'), value: m['is_active'] == true, onChanged: (v) => set(() => m['is_active'] = v)),
               Field(label: 'Keterangan', value: m['remarks'], onChanged: (v) => m['remarks'] = v, maxLines: 2),
@@ -237,7 +242,12 @@ class _VisitScreenState extends State<VisitScreen> {
               const SizedBox(height: 12),
               Pick(label: 'Kondisi alat', value: m['status'], items: stationStatus, onChanged: (v) => set(() => m['status'] = v)),
               Pick(label: 'Konsumsi umpan', value: m['bait_consumption'], items: consumption, onChanged: (v) => set(() => m['bait_consumption'] = v)),
-              Field(label: 'Temuan', value: m['finding'], onChanged: (v) => m['finding'] = v),
+              NumberField(
+                  label: 'Jumlah tangkapan (ekor)',
+                  value: (m['catch_count'] as num?)?.toInt(),
+                  helper: 'Mis. serangga di ILT/glue trap atau tikus tertangkap',
+                  onChanged: (v) => m['catch_count'] = v),
+              Field(label: 'Temuan / catatan', value: m['finding'], onChanged: (v) => m['finding'] = v),
             ]);
     if (res == null) return;
     checks.removeWhere((c) => c['station_id'] == station['id']);
@@ -511,6 +521,10 @@ class _VisitScreenState extends State<VisitScreen> {
                 return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     Expanded(child: Text(_name(_opts('pest_types', 'name_id'), f['pest_type_id']), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
+                    if (f['pest_count'] != null) ...[
+                      Pill('${f['pest_count']}', color: Colors.white, bg: AppColors.green800, dot: false),
+                      const SizedBox(width: 6),
+                    ],
                     Pill(levels[lv] ?? '-', color: _levelColor(lv).$1, bg: _levelColor(lv).$2),
                   ]),
                   const SizedBox(height: 2),
@@ -587,7 +601,7 @@ class _VisitScreenState extends State<VisitScreen> {
       Panel(
         child: Column(children: [
           _kv('Lokasi', '${doc!['site']['name']}\n${doc!['site']['address']}'),
-          _kv('Tanggal', '${DateFormat('EEEE, d MMM yyyy', 'id_ID').format(DateTime.parse(v['scheduled_date'] as String))}\n${visitTypes[v['visit_type']]}'),
+          _kv('Tanggal', '${DateFormat('EEEE, d MMM yyyy', 'id_ID').format(DateTime.parse(v['scheduled_date'] as String))}\n${visitTypeName(v)}'),
           _kv('PIC', doc!['pic']?['name'] ?? '-'),
           _kv('Status', visitStatus[status] ?? status, last: true),
         ]),
@@ -635,7 +649,7 @@ class _VisitScreenState extends State<VisitScreen> {
                 child: Row(children: [
                   const Icon(Icons.pest_control_outlined, size: 17, color: AppColors.green600),
                   const SizedBox(width: 8),
-                  Expanded(child: Text('${f['pest_name_id']} di ${f['area_name'] ?? '-'}')),
+                  Expanded(child: Text('${f['pest_name_id']} di ${f['area_name'] ?? '-'}${f['pest_count'] != null ? ' · ${f['pest_count']}' : ''}')),
                   Pill(levels[f['level']] ?? '-', color: _levelColor(f['level'] as String?).$1, bg: _levelColor(f['level'] as String?).$2),
                 ]),
               ),
@@ -743,7 +757,10 @@ class _VisitScreenState extends State<VisitScreen> {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('${s['code']} · ${s['equipment_type']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                      Text(c == null ? (s['area_name'] ?? '-') : '${stationStatus[c['status']]} · ${consumption[c['bait_consumption']]}',
+                      Text(
+                          c == null
+                              ? (s['area_name'] ?? '-')
+                              : '${stationStatus[c['status']]} · ${consumption[c['bait_consumption']]}${c['catch_count'] != null ? ' · ${c['catch_count']} tangkapan' : ''}',
                           style: const TextStyle(color: AppColors.muted, fontSize: 13)),
                     ]),
                   ),

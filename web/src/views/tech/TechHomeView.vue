@@ -5,7 +5,8 @@ import { useRouter } from 'vue-router'
 import { useAuth } from '../../stores/auth'
 import { myVisits, prefetch } from '../../lib/tech/repo'
 import { sync, stateOf, run } from '../../lib/tech/sync'
-import { visitTypes, todayISO } from '../../lib/labels'
+import { todayISO } from '../../lib/labels'
+import { visitTypeName } from '../../lib/visitTypes'
 import Icon from '../../components/Icon.vue'
 import StatusBadge from '../../components/StatusBadge.vue'
 import SyncBanner from '../../components/SyncBanner.vue'
@@ -88,7 +89,7 @@ const dateParts = (d) => {
             <span class="site"><Icon name="map-pin" :size="13" />{{ v.site_name }}</span>
             <div class="meta">
               <StatusBadge :status="v.status" />
-              <span class="type">{{ visitTypes[v.visit_type] }}</span>
+              <span class="type">{{ visitTypeName(v) }}</span>
             </div>
             <span v-if="stateOf(v.id).pending" class="unsent" :class="{ bad: stateOf(v.id).error && !stateOf(v.id).offline }">
               <Icon :name="stateOf(v.id).error && !stateOf(v.id).offline ? 'alert' : 'cloud-up'" :size="13" />

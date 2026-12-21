@@ -2,8 +2,9 @@ export const roles = {
   super_admin: 'Super Admin', admin: 'Admin', supervisor: 'Supervisor',
   technician: 'Teknisi', customer: 'Pelanggan',
 }
+// Label cadangan bila nama dari master belum termuat (lihat lib/visitTypes.js).
 export const visitTypes = {
-  routine_monthly: 'Rutin Bulanan', routine_biweekly: 'Rutin Dua Mingguan',
+  routine_daily: 'Rutin Harian', routine_monthly: 'Rutin Bulanan', routine_biweekly: 'Rutin Dua Mingguan',
   emergency: 'Kunjungan Darurat', initial_inspection: 'Inspeksi Awal',
 }
 export const visitStatus = {

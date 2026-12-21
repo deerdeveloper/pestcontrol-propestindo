@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:flutter/services.dart';
+
+import '../theme.dart';
 import 'ui.dart';
 
 /// Dropdown sederhana dari daftar map {id, label}.
@@ -47,6 +50,80 @@ class Field extends StatelessWidget {
         decoration: InputDecoration(labelText: label),
         onChanged: onChanged,
       ),
+    );
+  }
+}
+
+/// Isian angka bulat (>= 0) dengan tombol - dan +. Nilai kosong = null.
+/// Dipakai untuk jumlah temuan dan jumlah tangkapan (bahan grafik per kunjungan).
+class NumberField extends StatefulWidget {
+  const NumberField({super.key, required this.label, required this.value, required this.onChanged, this.helper});
+  final String label;
+  final int? value;
+  final ValueChanged<int?> onChanged;
+  final String? helper;
+
+  @override
+  State<NumberField> createState() => _NumberFieldState();
+}
+
+class _NumberFieldState extends State<NumberField> {
+  late final TextEditingController _c = TextEditingController(text: widget.value?.toString() ?? '');
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  int? get _value => int.tryParse(_c.text);
+
+  void _set(int? v) {
+    final text = v?.toString() ?? '';
+    _c.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+    widget.onChanged(v);
+    setState(() {});
+  }
+
+  Widget _btn(IconData icon, VoidCallback? onTap) => SizedBox(
+        width: 52,
+        height: 52,
+        child: IconButton.filledTonal(
+          onPressed: onTap,
+          icon: Icon(icon),
+          style: IconButton.styleFrom(
+            backgroundColor: AppColors.green50,
+            foregroundColor: AppColors.green800,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final v = _value ?? 0;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _btn(Icons.remove, v > 0 ? () => _set(v - 1) : null),
+        const SizedBox(width: 8),
+        Expanded(
+          child: TextField(
+            controller: _c,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+            decoration: InputDecoration(labelText: widget.label, helperText: widget.helper, helperMaxLines: 2, hintText: '0'),
+            onChanged: (t) {
+              widget.onChanged(int.tryParse(t));
+              setState(() {});
+            },
+          ),
+        ),
+        const SizedBox(width: 8),
+        _btn(Icons.add, () => _set(v + 1)),
+      ]),
     );
   }
 }

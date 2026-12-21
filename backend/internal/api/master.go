@@ -21,13 +21,17 @@ type resource struct {
 	order   string
 	// afterCreate dijalankan dalam transaksi yang sama setelah insert.
 	afterCreate func(ctx context.Context, tx pgx.Tx, id string) error
+	// beforeDelete menghapus data turunan yang tidak ikut terhapus otomatis (mis. kunjungan),
+	// dalam transaksi yang sama. Mengembalikan path file yang perlu dihapus setelah commit.
+	beforeDelete func(ctx context.Context, tx pgx.Tx, id string) ([]string, error)
 }
 
 var masterResources = map[string]resource{
 	"customers": {table: "customers", cols: []string{"name", "tax_id", "billing_address", "active"},
-		search: "name", order: "name"},
+		search: "name", order: "name", beforeDelete: deleteCustomerData},
 	"sites": {table: "sites", cols: []string{"customer_id", "building_type_id", "name", "address", "latitude", "longitude", "active"},
-		filters: []string{"customer_id"}, search: "name", order: "name", afterCreate: createDefaultAreas},
+		filters: []string{"customer_id"}, search: "name", order: "name", afterCreate: createDefaultAreas,
+		beforeDelete: deleteSiteData},
 	"site-contacts": {table: "site_contacts", cols: []string{"site_id", "name", "position", "phone", "email", "is_primary"},
 		filters: []string{"site_id"}, order: "name"},
 	"areas": {table: "areas", cols: []string{"site_id", "name", "zone", "active"},
@@ -40,6 +44,8 @@ var masterResources = map[string]resource{
 		search: "trade_name", order: "trade_name"},
 	"chemical-doses": {table: "chemical_doses", cols: []string{"chemical_id", "method_id", "dose_text"},
 		filters: []string{"chemical_id", "method_id"}, order: "dose_text"},
+	"visit-types": {table: "visit_types", cols: []string{"code", "name_id", "name_en", "sort_order", "active"},
+		search: "name_id", order: "sort_order, t.name_id"},
 	"equipment-types": {table: "equipment_types", cols: []string{"name", "code_prefix"}, order: "name"},
 	"stations": {table: "stations", cols: []string{"site_id", "area_id", "equipment_type_id", "code", "active"},
 		filters: []string{"site_id"}, order: "code"},
@@ -198,14 +204,33 @@ func (s *Server) masterDelete(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	id := chi.URLParam(r, "id")
-	tag, err := s.db.Exec(r.Context(), fmt.Sprintf(`DELETE FROM %s WHERE id = $1`, res.table), id)
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(r.Context())
+	var before []byte
+	if err := tx.QueryRow(r.Context(), fmt.Sprintf(`SELECT to_jsonb(t) FROM %s t WHERE id = $1`, res.table), id).Scan(&before); err != nil {
+		return err
+	}
+	var files []string
+	if res.beforeDelete != nil {
+		if files, err = res.beforeDelete(r.Context(), tx, id); err != nil {
+			return err
+		}
+	}
+	tag, err := tx.Exec(r.Context(), fmt.Sprintf(`DELETE FROM %s WHERE id = $1`, res.table), id)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
 		return httpx.ErrNotFound
 	}
-	s.audit(r, "delete", res.table, id, nil)
+	if err := tx.Commit(r.Context()); err != nil {
+		return err
+	}
+	s.removeFiles(files)
+	s.audit(r, "delete", res.table, id, rawJSON(before))
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
@@ -219,7 +244,8 @@ func (s *Server) catalog(w http.ResponseWriter, r *http.Request) error {
 		'chemicals',         (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY trade_name), '[]') FROM chemicals t WHERE active),
 		'chemical_doses',    (SELECT coalesce(jsonb_agg(to_jsonb(t)), '[]') FROM chemical_doses t),
 		'equipment_types',   (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY name), '[]') FROM equipment_types t),
-		'building_types',    (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY name), '[]') FROM building_types t)
+		'building_types',    (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY name), '[]') FROM building_types t),
+		'visit_types',       (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY sort_order, name_id), '[]') FROM visit_types t)
 	)`).Scan(&out)
 	if err != nil {
 		return err

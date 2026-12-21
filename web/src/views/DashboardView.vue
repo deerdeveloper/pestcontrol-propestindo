@@ -2,7 +2,8 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '../lib/api'
-import { visitStatus, visitTypes, fmtDate, fmtDay, todayISO } from '../lib/labels'
+import { visitStatus, fmtDate, fmtDay, todayISO } from '../lib/labels'
+import { visitTypeName } from '../lib/visitTypes'
 import { useAuth } from '../stores/auth'
 import Icon from '../components/Icon.vue'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -96,7 +97,7 @@ const go = (v) => router.push('/visits/' + v.id)
               <tbody>
                 <tr v-for="v in todays" :key="v.id" class="click" @click="go(v)">
                   <td class="primary"><span class="cell-main">{{ v.customer_name }}</span><span class="cell-sub">{{ v.site_name }}</span></td>
-                  <td data-label="Tipe">{{ visitTypes[v.visit_type] }}</td>
+                  <td data-label="Tipe">{{ visitTypeName(v) }}</td>
                   <td data-label="Teknisi">{{ v.technician_name || '-' }}</td>
                   <td data-label="Status"><StatusBadge :status="v.status" /></td>
                 </tr>

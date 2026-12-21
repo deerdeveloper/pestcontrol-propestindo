@@ -16,6 +16,8 @@ type Store interface {
 	Save(dir, ext string, r io.Reader) (string, error)
 	Open(path string) (io.ReadCloser, error)
 	AbsPath(path string) string
+	// Remove menghapus file. File yang sudah tidak ada tidak dianggap error.
+	Remove(path string) error
 }
 
 type Local struct{ Root string }
@@ -47,4 +49,11 @@ func (l Local) AbsPath(path string) string {
 		panic(fmt.Sprintf("path tidak valid: %s", path))
 	}
 	return filepath.Join(l.Root, clean)
+}
+
+func (l Local) Remove(path string) error {
+	if err := os.Remove(l.AbsPath(path)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
 }

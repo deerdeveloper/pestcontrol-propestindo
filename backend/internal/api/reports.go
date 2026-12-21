@@ -80,8 +80,8 @@ var childInserts = []struct {
 	sql   string
 }{
 	{func(i *reportInput) json.RawMessage { return i.Findings }, "report_findings", `
-		INSERT INTO report_findings (id, report_id, pest_type_id, area_id, area_text, level, is_active, remarks, sort_order)
-		SELECT coalesce(x.id, gen_random_uuid()), $1, x.pest_type_id, x.area_id, x.area_text, x.level,
+		INSERT INTO report_findings (id, report_id, pest_type_id, area_id, area_text, level, pest_count, is_active, remarks, sort_order)
+		SELECT coalesce(x.id, gen_random_uuid()), $1, x.pest_type_id, x.area_id, x.area_text, x.level, x.pest_count,
 		       coalesce(x.is_active, true), x.remarks, e.ord
 		FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY e(val, ord),
 		     LATERAL jsonb_populate_record(NULL::report_findings, e.val) x`},
@@ -97,8 +97,8 @@ var childInserts = []struct {
 		FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY e(val, ord),
 		     LATERAL jsonb_populate_record(NULL::report_recommendations, e.val) x`},
 	{func(i *reportInput) json.RawMessage { return i.StationChecks }, "report_station_checks", `
-		INSERT INTO report_station_checks (id, report_id, station_id, status, bait_consumption, finding)
-		SELECT coalesce(x.id, gen_random_uuid()), $1, x.station_id, x.status, coalesce(x.bait_consumption, 'none'), x.finding
+		INSERT INTO report_station_checks (id, report_id, station_id, status, bait_consumption, catch_count, finding)
+		SELECT coalesce(x.id, gen_random_uuid()), $1, x.station_id, x.status, coalesce(x.bait_consumption, 'none'), x.catch_count, x.finding
 		FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY e(val, ord),
 		     LATERAL jsonb_populate_record(NULL::report_station_checks, e.val) x`},
 }

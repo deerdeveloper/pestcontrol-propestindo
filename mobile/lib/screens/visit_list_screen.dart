@@ -236,7 +236,7 @@ class VisitCard extends StatelessWidget {
                 const SizedBox(height: 8),
                 Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   StatusChip(status),
-                  Text(visitTypes[v['visit_type']] ?? '', style: const TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w600)),
+                  Text(visitTypeName(v), style: const TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w600)),
                 ]),
                 ListenableBuilder(
                   listenable: SyncService.instance,

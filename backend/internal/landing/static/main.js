@@ -1,6 +1,6 @@
 // Interaksi kecil landing page Propestindo (tanpa library).
 (function () {
-  var WA = '6282115208851' // nomor WhatsApp tujuan formulir (format internasional, tanpa +)
+  var WA = '6281121112217' // nomor WhatsApp tujuan formulir (format internasional, tanpa +)
   document.documentElement.classList.add('js')
 
   // Header berubah saat di-scroll

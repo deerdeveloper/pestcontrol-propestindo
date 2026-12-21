@@ -3,6 +3,8 @@
 import { computed } from 'vue'
 const props = defineProps({ name: { type: String, required: true }, size: { type: [Number, String], default: null } })
 const P = {
+  minus: 'M5 12h14',
+  chart: 'M3 3v18h18M7 15l4-4 3 3 5-6',
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
   dashboard: 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z',
   calendar: 'M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',

@@ -27,6 +27,8 @@ type Document struct {
 	Visit struct {
 		ID            string `json:"id"`
 		VisitType     string `json:"visit_type"`
+		TypeNameID    string `json:"visit_type_name"`
+		TypeNameEN    string `json:"visit_type_name_en"`
 		ScheduledDate string `json:"scheduled_date"`
 		Status        string `json:"status"`
 	} `json:"visit"`
@@ -64,6 +66,7 @@ type Report struct {
 		PestNameEN  string  `json:"pest_name_en"`
 		AreaName    *string `json:"area_name"`
 		Level       string  `json:"level"`
+		PestCount   *int    `json:"pest_count"`
 		IsActive    bool    `json:"is_active"`
 		Remarks     *string `json:"remarks"`
 		Attachments []Ref   `json:"attachments"`
@@ -89,6 +92,7 @@ type Report struct {
 		AreaName        *string `json:"area_name"`
 		Status          string  `json:"status"`
 		BaitConsumption string  `json:"bait_consumption"`
+		CatchCount      *int    `json:"catch_count"`
 		Finding         *string `json:"finding"`
 	} `json:"station_checks"`
 	Attachments []Ref `json:"attachments"`
@@ -161,6 +165,12 @@ func New(chromePath, company string) *Renderer {
 		},
 		"stamp": func(t time.Time) string { return t.In(jakarta).Format("02/01/2006 15:04") + " WIB" },
 		"inc":   func(i int) int { return i + 1 },
+		"num": func(p *int) string {
+			if p == nil {
+				return "-"
+			}
+			return fmt.Sprint(*p)
+		},
 	}
 	return &Renderer{ChromePath: chromePath, CompanyName: company,
 		tmpl: template.Must(template.New("report").Funcs(funcs).Parse(reportHTML))}

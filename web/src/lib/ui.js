@@ -15,13 +15,15 @@ function open(d) {
 }
 
 /** Dialog ya/tidak. Mengembalikan true bila disetujui. */
-export function confirmDialog({ title, message = '', ok = 'Ya', cancel = 'Batal', danger = false }) {
-  return open({ kind: 'confirm', title, message, ok, cancel, danger })
+export function confirmDialog({ title, message = '', ok = 'Ya', cancel = 'Batal', danger = false, details = [] }) {
+  return open({ kind: 'confirm', title, message, ok, cancel, danger, details })
 }
 
-/** Dialog isian teks. Mengembalikan teks, atau null bila dibatalkan. */
-export function promptDialog({ title, message = '', label = '', value = '', ok = 'Simpan', cancel = 'Batal', required = false, multiline = true, placeholder = '' }) {
-  return open({ kind: 'prompt', title, message, label, value, ok, cancel, required, multiline, placeholder })
+/** Dialog isian teks. Mengembalikan teks, atau null bila dibatalkan.
+ *  minLength: jumlah karakter minimal. match: teks harus sama persis (mis. ketik nama untuk konfirmasi hapus).
+ *  details: daftar baris tambahan yang ditampilkan di atas isian. */
+export function promptDialog({ title, message = '', label = '', value = '', ok = 'Simpan', cancel = 'Batal', required = false, multiline = true, placeholder = '', danger = false, minLength = 0, match = null, details = [] }) {
+  return open({ kind: 'prompt', title, message, label, value, ok, cancel, required, multiline, placeholder, danger, minLength, match, details })
 }
 
 export function closeDialog(result) {

@@ -16,11 +16,12 @@ const stClass = { ok: 'ok', check: 'warn', replace: 'bad' }
         <div class="card-head"><span class="ic"><Icon name="bug" /></span><h3>Temuan hama</h3><span class="badge plain">{{ doc.report.findings.length }}</span></div>
         <div v-if="doc.report.findings.length" class="table-wrap">
           <table class="table cards">
-            <thead><tr><th>Hama</th><th>Lokasi</th><th>Tingkat</th><th>Status</th><th>Keterangan</th></tr></thead>
+            <thead><tr><th>Hama</th><th>Lokasi</th><th>Jumlah</th><th>Tingkat</th><th>Status</th><th>Keterangan</th></tr></thead>
             <tbody>
               <tr v-for="f in doc.report.findings" :key="f.id">
                 <td class="primary"><span class="cell-main">{{ f.pest_name_id }}</span><span class="cell-sub">{{ f.pest_name_en }}</span></td>
                 <td data-label="Lokasi">{{ f.area_name || '-' }}</td>
+                <td data-label="Jumlah"><b>{{ f.pest_count ?? '-' }}</b></td>
                 <td data-label="Tingkat"><span class="lvl" :class="'lvl-' + f.level">{{ levels[f.level] }}</span></td>
                 <td data-label="Status"><span class="badge" :class="f.is_active ? 'bad' : 'ok'">{{ f.is_active ? 'Aktif' : 'Tidak aktif' }}</span></td>
                 <td data-label="Keterangan">{{ f.remarks || '-' }}
@@ -73,13 +74,13 @@ const stClass = { ok: 'ok', check: 'warn', replace: 'bad' }
         <div class="card-head"><span class="ic"><Icon name="radar" /></span><h3>Alat monitoring</h3><span class="badge plain">{{ doc.report.station_checks.length }}</span></div>
         <div v-if="doc.report.station_checks.length" class="table-wrap">
           <table class="table cards">
-            <thead><tr><th>Kode</th><th>Jenis</th><th>Lokasi</th><th>Kondisi</th><th>Konsumsi umpan</th><th>Temuan</th></tr></thead>
+            <thead><tr><th>Kode</th><th>Jenis</th><th>Lokasi</th><th>Kondisi</th><th>Konsumsi umpan</th><th>Tangkapan</th><th>Temuan</th></tr></thead>
             <tbody>
               <tr v-for="s in doc.report.station_checks" :key="s.id">
                 <td class="primary"><span class="cell-main">{{ s.station_code }}</span></td>
                 <td data-label="Jenis">{{ s.equipment_type }}</td><td data-label="Lokasi">{{ s.area_name || '-' }}</td>
                 <td data-label="Kondisi"><span class="badge" :class="stClass[s.status]">{{ stationStatus[s.status] }}</span></td>
-                <td data-label="Konsumsi umpan">{{ consumption[s.bait_consumption] }}</td><td data-label="Temuan">{{ s.finding || '-' }}</td>
+                <td data-label="Konsumsi umpan">{{ consumption[s.bait_consumption] }}</td><td data-label="Tangkapan"><b>{{ s.catch_count ?? '-' }}</b></td><td data-label="Temuan">{{ s.finding || '-' }}</td>
               </tr>
             </tbody>
           </table>

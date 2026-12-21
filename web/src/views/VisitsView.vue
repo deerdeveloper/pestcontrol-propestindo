@@ -2,12 +2,15 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../lib/api'
-import { visitTypes, visitStatus, fmtDate, todayISO } from '../lib/labels'
+import { visitStatus, fmtDate, todayISO } from '../lib/labels'
+import { visitTypeName, visitTypeOptions, loadVisitTypes } from '../lib/visitTypes'
 import { toast } from '../lib/ui'
 import Icon from '../components/Icon.vue'
 import Modal from '../components/Modal.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import EmptyState from '../components/EmptyState.vue'
+import UiSelect from '../components/UiSelect.vue'
+import UiDate from '../components/UiDate.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -31,12 +34,17 @@ onMounted(async () => {
   // Status "menunggu review" ditampilkan semua tanggal; selain itu mulai awal bulan ini.
   if (!filter.status) filter.from = todayISO().slice(0, 8) + '01'
   ;[sites.value, customers.value, technicians.value] = await Promise.all([
-    api('/master/sites'), api('/master/customers'), api('/users?role=technician'),
+    api('/master/sites'), api('/master/customers'), api('/users?role=technician'), loadVisitTypes(),
   ])
   await load()
   if (route.query.new) { startNew(); router.replace({ query: {} }) }
 })
-const siteLabel = (s) => `${customers.value.find((c) => c.id === s.customer_id)?.name || ''} — ${s.name}`
+const custName = (s) => customers.value.find((c) => c.id === s.customer_id)?.name || ''
+const siteOptions = computed(() => sites.value.filter((s) => s.active !== false)
+  .map((s) => ({ value: s.id, label: `${custName(s)} — ${s.name}`, sub: s.address }))
+  .sort((a, b) => a.label.localeCompare(b.label)))
+const techOptions = computed(() => technicians.value.filter((t) => t.active)
+  .map((t) => ({ value: t.id, label: t.name, sub: t.technician_code || null })))
 const shown = computed(() => {
   const s = q.value.trim().toLowerCase()
   if (!s) return visits.value
@@ -49,7 +57,8 @@ const counts = computed(() => {
 })
 
 function startNew() {
-  form.value = { site_id: '', technician_id: '', visit_type: 'routine_monthly', scheduled_date: todayISO(), notes: '' }
+  const types = visitTypeOptions()
+  form.value = { site_id: '', technician_id: '', visit_type: (types.find((t) => t.value === 'routine_monthly') || types[0])?.value || '', scheduled_date: todayISO(), notes: '' }
   error.value = ''
 }
 async function save() {
@@ -85,12 +94,9 @@ function resetFilter() {
 
     <div class="toolbar">
       <div class="search-box"><Icon name="search" /><input v-model="q" placeholder="Cari pelanggan, lokasi, teknisi, no laporan…" /></div>
-      <input type="date" v-model="filter.from" title="Dari tanggal" @change="load" />
-      <input type="date" v-model="filter.to" title="Sampai tanggal" @change="load" />
-      <select v-model="filter.technician_id" @change="load">
-        <option value="">Semua teknisi</option>
-        <option v-for="t in technicians" :key="t.id" :value="t.id">{{ t.name }}</option>
-      </select>
+      <UiDate v-model="filter.from" size="sm" placeholder="Dari tanggal" clearable @change="load" />
+      <UiDate v-model="filter.to" size="sm" placeholder="Sampai tanggal" clearable @change="load" />
+      <UiSelect v-model="filter.technician_id" size="sm" icon="user" :options="[{ value: '', label: 'Semua teknisi' }, ...technicians.map((t) => ({ value: t.id, label: t.name }))]" @change="load" />
       <button v-if="filter.from || filter.to || filter.technician_id || filter.status" class="btn ghost sm" @click="resetFilter"><Icon name="x" />Reset</button>
     </div>
 
@@ -101,7 +107,7 @@ function resetFilter() {
           <tr v-for="v in shown" :key="v.id" class="click" @click="router.push('/visits/' + v.id)">
             <td data-label="Tanggal" class="nowrap"><b>{{ fmtDate(v.scheduled_date) }}</b></td>
             <td class="primary"><span class="cell-main">{{ v.customer_name }}</span><span class="cell-sub">{{ v.site_name }}</span></td>
-            <td data-label="Tipe">{{ visitTypes[v.visit_type] }}</td>
+            <td data-label="Tipe">{{ visitTypeName(v) }}</td>
             <td data-label="Teknisi">{{ v.technician_name || '—' }}</td>
             <td data-label="Status"><StatusBadge :status="v.status" /></td>
             <td data-label="No laporan">{{ v.report_no || '—' }}</td>
@@ -117,14 +123,12 @@ function resetFilter() {
     <Modal v-if="form" title="Jadwalkan kunjungan" @close="form = null">
       <form id="visit-form" class="form-grid" @submit.prevent="save">
         <label class="field full"><span>Lokasi <b>*</b></span>
-          <select v-model="form.site_id" required><option value="" disabled>Pilih pelanggan & lokasi</option>
-            <option v-for="s in sites" :key="s.id" :value="s.id">{{ siteLabel(s) }}</option></select></label>
-        <label class="field"><span>Tanggal <b>*</b></span><input type="date" v-model="form.scheduled_date" required /></label>
+          <UiSelect v-model="form.site_id" :options="siteOptions" placeholder="Pilih pelanggan & lokasi" icon="map-pin" required searchable /></label>
+        <label class="field"><span>Tanggal <b>*</b></span><UiDate v-model="form.scheduled_date" required /></label>
         <label class="field"><span>Tipe <b>*</b></span>
-          <select v-model="form.visit_type"><option v-for="(l, k) in visitTypes" :key="k" :value="k">{{ l }}</option></select></label>
+          <UiSelect v-model="form.visit_type" :options="visitTypeOptions()" placeholder="Pilih tipe kunjungan" required /></label>
         <label class="field full"><span>Teknisi</span>
-          <select v-model="form.technician_id"><option value="">Belum ditugaskan</option>
-            <option v-for="t in technicians" :key="t.id" :value="t.id">{{ t.name }}{{ t.technician_code ? ' (' + t.technician_code + ')' : '' }}</option></select></label>
+          <UiSelect v-model="form.technician_id" :options="[{ value: '', label: 'Belum ditugaskan' }, ...techOptions]" icon="user" /></label>
         <label class="field full"><span>Catatan untuk teknisi</span><textarea v-model="form.notes" rows="2" placeholder="Mis. fokus area gudang, bawa umpan tambahan" /></label>
         <p v-if="error" class="notice red full"><Icon name="alert" />{{ error }}</p>
       </form>
