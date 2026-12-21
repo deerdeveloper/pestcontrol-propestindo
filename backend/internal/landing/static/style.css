@@ -104,6 +104,15 @@ p { margin: 0; }
 .strip { background: var(--green-900); color: #b9d2c1; border-top: 1px solid rgba(255, 255, 255, .06); }
 .strip-in { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 22px; padding: 18px 20px; font-size: 13.5px; font-weight: 600; letter-spacing: .01em; }
 .strip i { width: 5px; height: 5px; border-radius: 50%; background: var(--gold); }
+/* HP: legalitas jadi kotak-kotak rapi 2 kolom, bukan baris teks yang patah */
+@media (max-width: 720px) {
+  .strip-in { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 16px; font-size: 12.5px; }
+  .strip-in span { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 46px; padding: 8px 10px; border-radius: 12px;
+    background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); line-height: 1.3; }
+  .strip-in span::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); flex: none; margin-right: 8px; }
+  .strip-in span:last-of-type { grid-column: 1 / -1; }
+  .strip i { display: none; }
+}
 
 /* Section umum */
 .sec { padding: 96px 0; }
@@ -250,9 +259,32 @@ p { margin: 0; }
 .cform h3 { font-size: 22px; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .cform label span { display: block; font-size: 13.5px; font-weight: 700; margin-bottom: 6px; }
-.cform input, .cform select, .cform textarea { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1.5px solid var(--line); font: inherit; font-size: 15px; background: #fff; color: var(--ink); transition: border-color .15s, box-shadow .15s; }
+.cform input, .cform select, .cform textarea { -webkit-appearance: none; appearance: none; min-height: 50px; width: 100%; padding: 12px 14px; border-radius: 12px; border: 1.5px solid var(--line); font: inherit; font-size: 15px; background: #fff; color: var(--ink); transition: border-color .15s, box-shadow .15s; }
 .cform input:focus, .cform select:focus, .cform textarea:focus { outline: none; border-color: var(--green-600); box-shadow: 0 0 0 4px rgba(21, 128, 61, .12); }
 .cform input.bad { border-color: var(--red); }
+.cform input::placeholder, .cform textarea::placeholder { color: #9aa8a0; opacity: 1; }
+.cform input:hover:not(:focus), .cform textarea:hover:not(:focus) { border-color: #c9d4cd; }
+.cform textarea { resize: vertical; min-height: 104px; }
+/* Pilihan bergaya sendiri (pengganti <select> bawaan browser, lihat main.js) */
+.csel { position: relative; }
+.csel select { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.csel-btn { width: 100%; min-height: 50px; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.csel-btn:hover { border-color: #c9d4cd; }
+.csel-btn:focus-visible, .csel.open .csel-btn { outline: none; border-color: var(--green-600); box-shadow: 0 0 0 4px rgba(21, 128, 61, .12); }
+.csel-btn b { flex: 1; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.csel-btn svg { width: 18px; height: 18px; color: var(--ink-2); transition: transform .15s; flex: none; }
+.csel.open .csel-btn svg { transform: rotate(180deg); color: var(--green-700); }
+.csel-list { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 6px); margin: 0; padding: 6px; list-style: none; background: #fff; border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 18px 40px -12px rgba(6, 38, 22, .3); max-height: 290px; overflow-y: auto; display: none; }
+.csel.open .csel-list { display: block; animation: cselIn .12s ease-out; }
+.csel.up .csel-list { top: auto; bottom: calc(100% + 6px); }
+.csel-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 12px; border-radius: 9px; cursor: pointer; font-size: 15px; font-weight: 500; }
+.csel-list li.act { background: var(--green-50); }
+.csel-list li[aria-selected=true] { color: var(--green-800); font-weight: 700; }
+.csel-list li[aria-selected=true]::after { content: ''; width: 16px; height: 16px; flex: none; background: var(--green-700);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat; }
+@keyframes cselIn { from { opacity: 0; transform: translateY(-4px); } }
 .cform small { color: var(--ink-2); font-size: 13px; text-align: center; }
 .ferr { color: var(--red); font-size: 14px; font-weight: 600; min-height: 0; }
 .ferr:empty { display: none; }

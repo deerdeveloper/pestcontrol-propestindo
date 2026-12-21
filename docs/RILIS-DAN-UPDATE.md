@@ -140,9 +140,10 @@ Aplikasi teknisi bertanya ke server (`GET /api/app/android`) saat layar jadwal d
 update di pojok kanan atas atau "Cek update" di layar login. Jika ada versi baru, muncul dialog dengan
 catatan rilis; *Update sekarang* mengunduh APK, mengecek SHA-256, lalu membuka layar pemasangan Android.
 
-- Repo public: HP mengunduh APK langsung dari GitHub.
-- Repo private: server meneruskan APK dari GitHub (`/api/app/android/apk`) memakai `UPDATE_GITHUB_TOKEN`,
-  jadi token tidak pernah ada di HP.
+- HP selalu mengunduh APK lewat server (`/api/app/android/apk`), yang meneruskannya dari GitHub Release.
+  Untuk repo private server memakai `UPDATE_GITHUB_TOKEN`, jadi token tidak pernah ada di HP.
+- Nama repo dan alamat GitHub tidak ditampilkan di aplikasi web maupun HP (termasuk menu Sistem & update);
+  repo cukup diatur lewat `UPDATE_REPO` di server.
 - Pertama kali, Android meminta izin *Pasang aplikasi tidak dikenal* untuk aplikasi ini.
 - versionName APK diambil dari tag (`v1.2.3` → `1.2.3`), versionCode dari `BUILD` (lokal) atau nomor run + 10000 (Actions).
 - Data laporan yang belum terkirim tetap tersimpan setelah update.

@@ -14,11 +14,17 @@ const error = ref('')
 const busy = ref(false)
 const roleFilter = ref('')
 const staffRoles = ['admin', 'supervisor', 'technician']
+const regions = ref([])
 async function load() { users.value = (await api('/users')).filter((u) => u.role !== 'customer') }
-onMounted(load)
+onMounted(async () => { await load(); regions.value = await api('/master/regions').catch(() => []) })
+const regionNames = (u) => (u.region_ids || []).map((id) => regions.value.find((r) => r.id === id)?.name).filter(Boolean).join(', ')
+function toggleRegion(id) {
+  const l = form.value.region_ids || []
+  form.value.region_ids = l.includes(id) ? l.filter((x) => x !== id) : [...l, id]
+}
 const shown = computed(() => users.value.filter((u) => !roleFilter.value || u.role === roleFilter.value))
-function startNew() { form.value = { name: '', email: '', phone: '', role: 'technician', technician_code: '', password: '' }; error.value = '' }
-function startEdit(u) { form.value = { ...u, password: '' }; error.value = '' }
+function startNew() { form.value = { name: '', email: '', phone: '', role: 'technician', technician_code: '', password: '', region_ids: [] }; error.value = '' }
+function startEdit(u) { form.value = { ...u, password: '', region_ids: [...(u.region_ids || [])] }; error.value = '' }
 async function save() {
   error.value = ''
   const body = { ...form.value }
@@ -65,12 +71,12 @@ async function remove(u) {
     </div>
     <div class="table-wrap">
       <table class="table cards">
-        <thead><tr><th>Nama</th><th>Peran</th><th>Kode</th><th>No HP</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Nama</th><th>Peran</th><th>Kode / wilayah</th><th>No HP</th><th>Status</th><th></th></tr></thead>
         <tbody>
           <tr v-for="u in shown" :key="u.id" class="click" @click="startEdit(u)">
             <td class="primary"><div class="row"><span class="avatar">{{ initials(u.name) }}</span><div class="grow"><span class="cell-main">{{ u.name }}</span><span class="cell-sub">{{ u.email }}</span></div></div></td>
             <td data-label="Peran"><span class="badge plain" :class="u.role === 'technician' ? 'ok' : 'scheduled'">{{ roles[u.role] }}</span></td>
-            <td data-label="Kode">{{ u.technician_code || '—' }}</td>
+            <td data-label="Kode / wilayah">{{ u.role === 'supervisor' ? (regionNames(u) || 'Semua wilayah') : (u.technician_code || '—') }}</td>
             <td data-label="No HP">{{ u.phone || '—' }}</td>
             <td data-label="Status"><span class="badge" :class="u.active ? 'ok' : 'cancelled'">{{ u.active ? 'Aktif' : 'Nonaktif' }}</span></td>
             <td class="actions"><button class="btn ghost icon sm" title="Ubah" @click.stop="startEdit(u)"><Icon name="edit" /></button>
@@ -86,6 +92,15 @@ async function remove(u) {
         <label class="field"><span>No HP</span><input v-model="form.phone" inputmode="tel" /></label>
         <label class="field"><span>Peran <b>*</b></span><UiSelect v-model="form.role"
           :options="(auth.user.role === 'super_admin' ? ['super_admin', ...staffRoles] : staffRoles).map((r) => ({ value: r, label: roles[r] }))" /></label>
+        <div v-if="form.role === 'supervisor'" class="field full"><span>Wilayah supervisor</span>
+          <div class="chips">
+            <button type="button" :class="['chip', { on: !form.region_ids?.length }]" @click="form.region_ids = []"><Icon name="check" v-if="!form.region_ids?.length" :size="14" />Semua wilayah</button>
+            <button v-for="r in regions" :key="r.id" type="button" :class="['chip', { on: form.region_ids?.includes(r.id) }]" @click="toggleRegion(r.id)">
+              <Icon v-if="form.region_ids?.includes(r.id)" name="check" :size="14" />{{ r.name }}</button>
+          </div>
+          <small>{{ form.region_ids?.length ? 'Supervisor hanya melihat pelanggan, lokasi, dan kunjungan di wilayah yang dipilih.' : 'Tanpa wilayah: supervisor melihat semua data.' }}
+            <template v-if="!regions.length"> Tambah wilayah dulu di Data master → Wilayah.</template></small>
+        </div>
         <label v-if="form.role === 'technician'" class="field"><span>Kode teknisi</span><input v-model="form.technician_code" placeholder="P015" /></label>
         <label class="field"><span>{{ form.id ? 'Password baru' : 'Password' }}<b v-if="!form.id"> *</b></span><input v-model="form.password" :required="!form.id" minlength="8" :placeholder="form.id ? 'Kosongkan jika tidak diubah' : 'Minimal 8 karakter'" /></label>
         <label v-if="form.id" class="field check full"><input type="checkbox" class="switch" v-model="form.active" /><span>Akun aktif</span></label>

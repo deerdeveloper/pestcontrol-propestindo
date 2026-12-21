@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '../../stores/auth'
 import { api } from '../../lib/api'
@@ -14,6 +14,8 @@ import SyncBanner from '../../components/SyncBanner.vue'
 const auth = useAuth()
 const router = useRouter()
 const apk = ref(null)
+// Server memberi alamat relatif (/api/app/android/apk); tambahkan alamat API bila web dan API terpisah.
+const apkUrl = computed(() => apk.value?.download_url?.startsWith('/') ? (import.meta.env.VITE_API_URL || '') + apk.value.download_url : apk.value?.download_url)
 const queue = ref([])
 async function loadQueue() { queue.value = (await idb.all('outbox')).sort((a, b) => a.id - b.id) }
 onMounted(async () => {
@@ -52,7 +54,7 @@ async function logout() {
       </div>
       <SyncBanner />
       <div class="t-card menu">
-        <a v-if="apk?.download_url" :href="apk.download_url"><Icon name="download" /><span class="grow">Unduh aplikasi Android<small>Versi {{ apk.version }} · lebih andal untuk kamera & offline</small></span><Icon name="chevron-right" /></a>
+        <a v-if="apk?.download_url" :href="apkUrl"><Icon name="download" /><span class="grow">Unduh aplikasi Android<small>Versi {{ apk.version }} · lebih andal untuk kamera & offline</small></span><Icon name="chevron-right" /></a>
         <a href="/" target="_blank"><Icon name="home" /><span class="grow">Situs Propestindo</span><Icon name="chevron-right" /></a>
         <button @click="logout"><Icon name="logout" /><span class="grow danger">Keluar</span></button>
       </div>

@@ -4,9 +4,11 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	neturl "net/url"
 	"strings"
 	"time"
 )
@@ -16,7 +18,7 @@ type Release struct {
 	Tag         string    `json:"tag"`
 	Name        string    `json:"name"`
 	Notes       string    `json:"notes"`
-	URL         string    `json:"url"`
+	URL         string    `json:"-"` // alamat GitHub (berisi nama repo), tidak dikirim ke aplikasi
 	PublishedAt time.Time `json:"published_at"`
 	Assets      []Asset   `json:"assets"`
 }
@@ -26,7 +28,7 @@ type Asset struct {
 	Name        string `json:"name"`
 	Size        int64  `json:"size"`
 	APIURL      string `json:"-"`
-	DownloadURL string `json:"download_url"`
+	DownloadURL string `json:"-"`
 }
 
 // Asset mencari file rilis berdasarkan nama.
@@ -68,7 +70,12 @@ func (g *GitHub) request(ctx context.Context, url, accept string) (*http.Respons
 	}
 	res, err := g.client().Do(req)
 	if err != nil {
-		return nil, err
+		// Error bawaan Go menyertakan URL lengkap (berisi nama repo); cukup tampilkan penyebabnya.
+		var ue *neturl.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return nil, fmt.Errorf("tidak bisa menghubungi GitHub: %w", err)
 	}
 	if res.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(res.Body, 512))

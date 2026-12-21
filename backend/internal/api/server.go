@@ -66,16 +66,41 @@ func (s *Server) Routes() http.Handler {
 	}
 	r.NotFound(landing.Handler().ServeHTTP)
 
+	// API publik untuk situs utama (WordPress), pakai kunci API, bukan login.
+	r.Route("/api/public/v1", func(r chi.Router) {
+		r.Use(s.requireAPIKey)
+		r.Method(http.MethodGet, "/summary", h(s.publicSummary))
+		r.Method(http.MethodGet, "/stats", h(s.publicStats))
+		r.Method(http.MethodGet, "/monthly", h(s.publicMonthly))
+		r.Method(http.MethodGet, "/pests", h(s.publicPests))
+		r.Method(http.MethodGet, "/regions", h(s.publicRegions))
+		r.Method(http.MethodGet, "/activity", h(s.publicActivity))
+		r.Method(http.MethodGet, "/clients", h(s.publicClients))
+		r.Method(http.MethodGet, "/services", h(s.publicServices))
+	})
+
 	r.Route("/api", func(r chi.Router) {
 		r.Use(s.auth.Middleware)
 		r.Method(http.MethodGet, "/auth/me", h(s.me))
 		r.Method(http.MethodGet, "/catalog", h(s.catalog))
 
 		// Pengguna (admin)
-		r.With(admins).Method(http.MethodGet, "/users", h(s.listUsers))
+		r.With(staff).Method(http.MethodGet, "/users", h(s.listUsers)) // supervisor: hanya daftar teknisi
 		r.With(admins).Method(http.MethodPost, "/users", h(s.createUser))
 		r.With(admins).Method(http.MethodPatch, "/users/{id}", h(s.updateUser))
 		r.With(admins).Method(http.MethodDelete, "/users/{id}", h(s.deleteUser))
+
+		// Kunci API & domain situs utama (super admin)
+		r.Route("/system/public-api", func(r chi.Router) {
+			r.Use(auth.Require(auth.RoleSuperAdmin))
+			r.Method(http.MethodGet, "/", h(s.listAPIKeys))
+			r.Method(http.MethodPost, "/keys", h(s.createAPIKey))
+			r.Method(http.MethodDelete, "/keys/{id}", h(s.revokeAPIKey))
+			r.Method(http.MethodPut, "/origins", h(s.savePublicOrigins))
+		})
+		// Radius check-in teknisi
+		r.With(staff).Method(http.MethodGet, "/settings/checkin", h(s.getCheckinSettings))
+		r.With(admins).Method(http.MethodPut, "/settings/checkin", h(s.saveCheckinSettings))
 
 		// Update server (super admin)
 		r.Route("/system/update", func(r chi.Router) {
@@ -145,6 +170,9 @@ func (s *Server) cors(next http.Handler) http.Handler {
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 				break
 			}
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/public/") {
+			s.publicCORS(w, r)
 		}
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)

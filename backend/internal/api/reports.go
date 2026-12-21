@@ -475,7 +475,9 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if !canView(auth.FromContext(r.Context()), v) {
+	if ok, err := s.canSee(r.Context(), auth.FromContext(r.Context()), v); err != nil {
+		return err
+	} else if !ok {
 		return httpx.ErrNotFound
 	}
 	w.Header().Set("Cache-Control", "private, max-age=86400")

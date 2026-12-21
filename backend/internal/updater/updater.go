@@ -46,7 +46,7 @@ type Options struct {
 // Status adalah kondisi updater untuk ditampilkan di halaman super admin.
 type Status struct {
 	Enabled         bool       `json:"enabled"`
-	Repo            string     `json:"repo"`
+	Repo            string     `json:"-"` // nama repo tidak ditampilkan di aplikasi
 	Current         string     `json:"current"`
 	Latest          *Release   `json:"latest,omitempty"`
 	UpdateAvailable bool       `json:"update_available"`

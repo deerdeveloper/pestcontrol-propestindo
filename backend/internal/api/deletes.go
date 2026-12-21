@@ -196,6 +196,11 @@ func (s *Server) siteTrend(w http.ResponseWriter, r *http.Request) error {
 		return httpx.E(http.StatusBadRequest, "site_id wajib diisi")
 	}
 	statuses := []string{"pending_review", "revision", "published"}
+	if !u.Is(auth.RoleCustomer) {
+		if err := s.checkSiteScope(r.Context(), u, &siteID); err != nil {
+			return err
+		}
+	}
 	if u.Is(auth.RoleCustomer) {
 		statuses = []string{"published"}
 		var ok bool

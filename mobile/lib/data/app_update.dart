@@ -31,7 +31,7 @@ class AppUpdater {
     final current = await currentVersion();
     final res = await Api.instance.get('/app/android') as Map<String, dynamic>;
     var url = res['download_url'] as String;
-    // Repo private: server memberi alamat relatif dan meneruskan file dari GitHub.
+    // Server memberi alamat relatif dan meneruskan file APK dari GitHub Release.
     if (url.startsWith('/')) url = '${Api.instance.baseUrl}$url';
     final sha = res['sha256'] as String?;
     return AppUpdateInfo(

@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { api } from '../lib/api'
 import { confirmDialog } from '../lib/ui'
 import Icon from '../components/Icon.vue'
+import PublicApiCard from '../components/PublicApiCard.vue'
 
 const data = ref(null)
 const error = ref('')
@@ -76,7 +77,7 @@ function mb(n) { return (n / 1048576).toFixed(1) + ' MB' }
 
 <template>
   <div class="page narrow">
-    <div class="page-head"><div class="t"><h1>Sistem & update</h1><p>Versi server dan pembaruan otomatis dari GitHub Releases.</p></div></div>
+    <div class="page-head"><div class="t"><h1>Sistem & update</h1><p>Versi server, pembaruan otomatis, dan integrasi situs utama.</p></div></div>
     <p v-if="error" class="notice red" style="margin-bottom: 16px"><Icon name="alert" />{{ error }}</p>
     <div v-if="data" class="sys">
       <div class="card">
@@ -85,7 +86,7 @@ function mb(n) { return (n / 1048576).toFixed(1) + ' MB' }
           <dl class="kv">
             <dt>Versi berjalan</dt><dd><b>{{ data.build.version }}</b> <small class="muted">{{ data.build.commit }}</small></dd>
             <dt>Waktu build</dt><dd>{{ fmt(data.build.date) }}</dd>
-            <dt>Sumber update</dt><dd>{{ up.repo ? 'github.com/' + up.repo : 'belum diatur (UPDATE_REPO)' }}</dd>
+            <dt>Sumber update</dt><dd>{{ up.enabled ? 'GitHub Releases (diatur di server)' : 'belum diatur di server' }}</dd>
             <dt>File binary</dt><dd><code>{{ up.asset }}</code></dd>
             <dt>Cek terakhir</dt><dd>{{ fmt(up.last_check) }}</dd>
           </dl>
@@ -98,7 +99,7 @@ function mb(n) { return (n / 1048576).toFixed(1) + ' MB' }
           <span v-if="latest" class="badge" :class="up.update_available ? 'pending_review' : 'ok'">{{ up.update_available ? 'Versi baru tersedia' : 'Sudah terbaru' }}</span></div>
         <div class="card-body stack">
           <template v-if="latest">
-            <p><b>{{ latest.tag }}</b> · {{ fmt(latest.published_at) }} · <a :href="latest.url" target="_blank" rel="noopener">lihat di GitHub</a></p>
+            <p><b>{{ latest.tag }}</b> · {{ fmt(latest.published_at) }}</p>
             <pre v-if="latest.notes" class="notes">{{ latest.notes }}</pre>
           </template>
           <p v-else class="muted">Belum dicek.</p>
@@ -135,6 +136,8 @@ function mb(n) { return (n / 1048576).toFixed(1) + ' MB' }
           </p>
         </div>
       </div>
+
+      <PublicApiCard />
     </div>
   </div>
 </template>

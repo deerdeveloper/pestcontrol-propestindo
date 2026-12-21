@@ -20,13 +20,14 @@ type visitInfo struct {
 	TechnicianID *string
 	CustomerID   string
 	ReportID     *string
+	RegionID     *string
 }
 
 func (s *Server) loadVisit(ctx context.Context, id string) (visitInfo, error) {
 	var v visitInfo
-	err := s.db.QueryRow(ctx, `SELECT v.id, v.status, v.technician_id, s.customer_id, r.id
+	err := s.db.QueryRow(ctx, `SELECT v.id, v.status, v.technician_id, s.customer_id, r.id, s.region_id::text
 		FROM visits v JOIN sites s ON s.id = v.site_id LEFT JOIN visit_reports r ON r.visit_id = v.id
-		WHERE v.id = $1`, id).Scan(&v.ID, &v.Status, &v.TechnicianID, &v.CustomerID, &v.ReportID)
+		WHERE v.id = $1`, id).Scan(&v.ID, &v.Status, &v.TechnicianID, &v.CustomerID, &v.ReportID, &v.RegionID)
 	return v, err
 }
 
@@ -60,7 +61,9 @@ func (s *Server) visitFor(r *http.Request, check func(auth.User, visitInfo) bool
 		return v, err
 	}
 	u := auth.FromContext(r.Context())
-	if !canView(u, v) {
+	if ok, err := s.canSee(r.Context(), u, v); err != nil {
+		return v, err
+	} else if !ok {
 		return v, httpx.ErrNotFound
 	}
 	if check != nil && !check(u, v) {
@@ -72,8 +75,11 @@ func (s *Server) visitFor(r *http.Request, check func(auth.User, visitInfo) bool
 const visitListSQL = `SELECT coalesce(jsonb_agg(jsonb_build_object(
 		'id', v.id, 'visit_type', v.visit_type, 'visit_type_name', coalesce(vt.name_id, v.visit_type), 'scheduled_date', v.scheduled_date, 'status', v.status,
 		'notes', v.notes, 'site_id', s.id, 'site_name', s.name, 'site_address', s.address,
+		'region_id', s.region_id, 'region_name', (SELECT name FROM regions WHERE id = s.region_id),
 		'customer_id', c.id, 'customer_name', c.name, 'technician_id', u.id, 'technician_name', u.name,
-		'report_no', r.report_no, 'submitted_at', r.submitted_at, 'published_at', r.published_at
+		'report_no', r.report_no, 'submitted_at', r.submitted_at, 'published_at', r.published_at,
+		'checked_in', r.id IS NOT NULL AND r.started_at IS NOT NULL, 'checkin_has_gps', r.checkin_lat IS NOT NULL,
+		'checkin_distance_m', round(geo_distance_m(s.latitude, s.longitude, r.checkin_lat, r.checkin_lng))
 	) ORDER BY v.scheduled_date, c.name), '[]')
 	FROM visits v JOIN sites s ON s.id = v.site_id JOIN customers c ON c.id = s.customer_id
 	LEFT JOIN users u ON u.id = v.technician_id LEFT JOIN visit_reports r ON r.visit_id = v.id
@@ -81,12 +87,19 @@ const visitListSQL = `SELECT coalesce(jsonb_agg(jsonb_build_object(
 
 func (s *Server) listVisits(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
+	scope, err := s.regionScope(r.Context(), auth.FromContext(r.Context()))
+	if err != nil {
+		return err
+	}
 	var out []byte
-	err := s.db.QueryRow(r.Context(), visitListSQL+`
+	err = s.db.QueryRow(r.Context(), visitListSQL+`
 		WHERE ($1 = '' OR v.scheduled_date >= $1::date) AND ($2 = '' OR v.scheduled_date <= $2::date)
 		  AND ($3 = '' OR v.status = $3) AND ($4 = '' OR v.technician_id::text = $4)
-		  AND ($5 = '' OR v.site_id::text = $5) AND ($6 = '' OR c.id::text = $6)`,
-		q.Get("from"), q.Get("to"), q.Get("status"), q.Get("technician_id"), q.Get("site_id"), q.Get("customer_id")).Scan(&out)
+		  AND ($5 = '' OR v.site_id::text = $5) AND ($6 = '' OR c.id::text = $6)
+		  AND ($7::text[] IS NULL OR s.region_id::text = ANY($7))
+		  AND ($8 = '' OR s.region_id::text = $8)`,
+		q.Get("from"), q.Get("to"), q.Get("status"), q.Get("technician_id"), q.Get("site_id"), q.Get("customer_id"),
+		scope, q.Get("region_id")).Scan(&out)
 	if err != nil {
 		return err
 	}
@@ -129,6 +142,9 @@ func (s *Server) createVisit(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if err := s.checkVisitType(r.Context(), in.VisitType, ""); err != nil {
+		return err
+	}
+	if err := s.checkSiteScope(r.Context(), auth.FromContext(r.Context()), in.SiteID); err != nil {
 		return err
 	}
 	var id string
@@ -180,6 +196,14 @@ func (s *Server) updateVisit(w http.ResponseWriter, r *http.Request) error {
 	}
 	v, err := s.loadVisit(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
+		return err
+	}
+	if ok, err := s.inScope(r.Context(), auth.FromContext(r.Context()), v.RegionID); err != nil {
+		return err
+	} else if !ok {
+		return httpx.ErrNotFound
+	}
+	if err := s.checkSiteScope(r.Context(), auth.FromContext(r.Context()), in.SiteID); err != nil {
 		return err
 	}
 	if v.Status == "published" {

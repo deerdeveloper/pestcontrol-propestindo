@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/propestindo/pestcontrol/internal/auth"
 	"github.com/propestindo/pestcontrol/internal/httpx"
 )
 
@@ -24,14 +25,18 @@ type resource struct {
 	// beforeDelete menghapus data turunan yang tidak ikut terhapus otomatis (mis. kunjungan),
 	// dalam transaksi yang sama. Mengembalikan path file yang perlu dihapus setelah commit.
 	beforeDelete func(ctx context.Context, tx pgx.Tx, id string) ([]string, error)
+	// scope adalah kondisi SQL pembatas wilayah untuk supervisor (%s = nomor parameter daftar wilayah).
+	scope string
 }
 
 var masterResources = map[string]resource{
-	"customers": {table: "customers", cols: []string{"name", "tax_id", "billing_address", "active"},
-		search: "name", order: "name", beforeDelete: deleteCustomerData},
-	"sites": {table: "sites", cols: []string{"customer_id", "building_type_id", "name", "address", "latitude", "longitude", "active"},
-		filters: []string{"customer_id"}, search: "name", order: "name", afterCreate: createDefaultAreas,
-		beforeDelete: deleteSiteData},
+	"customers": {table: "customers", cols: []string{"name", "tax_id", "billing_address", "active", "show_on_website"},
+		search: "name", order: "name", beforeDelete: deleteCustomerData,
+		scope: "EXISTS(SELECT 1 FROM sites x WHERE x.customer_id = t.id AND x.region_id::text = ANY($%d))"},
+	"sites": {table: "sites", cols: []string{"customer_id", "building_type_id", "region_id", "name", "address", "latitude", "longitude", "active"},
+		filters: []string{"customer_id", "region_id"}, search: "name", order: "name", afterCreate: createDefaultAreas,
+		beforeDelete: deleteSiteData, scope: "t.region_id::text = ANY($%d)"},
+	"regions": {table: "regions", cols: []string{"name", "active"}, search: "name", order: "name"},
 	"site-contacts": {table: "site_contacts", cols: []string{"site_id", "name", "position", "phone", "email", "is_primary"},
 		filters: []string{"site_id"}, order: "name"},
 	"areas": {table: "areas", cols: []string{"site_id", "name", "zone", "active"},
@@ -85,6 +90,16 @@ func (s *Server) masterList(w http.ResponseWriter, r *http.Request) error {
 		args = append(args, "%"+q+"%")
 		where = append(where, fmt.Sprintf("t.%s ILIKE $%d", res.search, len(args)))
 	}
+	if res.scope != "" {
+		scope, err := s.regionScope(r.Context(), auth.FromContext(r.Context()))
+		if err != nil {
+			return err
+		}
+		if scope != nil {
+			args = append(args, scope)
+			where = append(where, fmt.Sprintf(res.scope, len(args)))
+		}
+	}
 	sql := fmt.Sprintf(`SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.%s), '[]') FROM %s t`, res.order, res.table)
 	if len(where) > 0 {
 		sql += " WHERE " + strings.Join(where, " AND ")
@@ -102,9 +117,20 @@ func (s *Server) masterGet(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	sql := fmt.Sprintf(`SELECT to_jsonb(t) FROM %s t WHERE id = $1`, res.table)
+	args := []any{chi.URLParam(r, "id")}
+	if res.scope != "" {
+		scope, err := s.regionScope(r.Context(), auth.FromContext(r.Context()))
+		if err != nil {
+			return err
+		}
+		if scope != nil {
+			args = append(args, scope)
+			sql += " AND " + fmt.Sprintf(res.scope, 2)
+		}
+	}
 	var out []byte
-	err = s.db.QueryRow(r.Context(), fmt.Sprintf(`SELECT to_jsonb(t) FROM %s t WHERE id = $1`, res.table),
-		chi.URLParam(r, "id")).Scan(&out)
+	err = s.db.QueryRow(r.Context(), sql, args...).Scan(&out)
 	if err != nil {
 		return err
 	}

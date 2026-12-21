@@ -28,12 +28,20 @@ Sudah ada:
   `PPI/LKP/YYYY/MM/NNNN` dan membuat PDF dua bahasa bergaya contoh laporan PPC.
 - Portal pelanggan: jadwal berikutnya, daftar laporan + unduh PDF, rekomendasi yang bisa
   ditandai "sudah dikerjakan".
+- Titik lokasi pelanggan dipilih di peta (OpenStreetMap: klik/geser penanda, tempel link Google Maps,
+  tombol "Lokasi saya") atau diisi manual.
+- Pemeriksaan check-in teknisi di web: peta titik pelanggan vs posisi check-in, jarak, status di dalam/di luar
+  radius (radius diatur di Data master → Radius check-in), tanda merah di daftar kunjungan.
+- API publik untuk situs utama (WordPress) dengan kunci API: statistik, grafik bulanan, hama teratas,
+  aktivitas terbaru tanpa nama pelanggan. Lihat `docs/API-SITUS-UTAMA.md`.
 - Hapus data (admin/super admin) dengan konfirmasi: pengguna (super admin boleh semua termasuk super admin
   lain, admin hanya level di bawahnya; akun sendiri tidak bisa), kunjungan (wajib isi alasan, tercatat di
   audit log), pelanggan/lokasi (ketik ulang nama; kunjungan dan laporannya ikut terhapus).
 - Master tipe kunjungan (termasuk "Rutin Harian"), bisa ditambah dari menu Data master.
 - Jumlah temuan (angka) per temuan hama dan jumlah tangkapan per stasiun, dengan grafik per kunjungan
   (Kunjungan ke-1, ke-2, dst) di detail lokasi dan portal pelanggan.
+- Wilayah: lokasi bisa diberi wilayah; supervisor bisa dibatasi ke satu/beberapa wilayah, atau tanpa wilayah
+  (melihat semua). Atur di Data master → Wilayah dan di form pengguna.
 - Komponen form web bergaya sendiri (UiSelect, UiDate, UiNumber, checkbox/saklar), bukan bawaan browser.
 
 Belum (fase 2): kontrak dengan jadwal otomatis, kirim email, notifikasi push, dashboard tren,
@@ -140,6 +148,9 @@ Semua endpoint di bawah `/api` memakai header `Authorization: Bearer <token>`.
 | `GET /version` | publik | Versi server |
 | `GET /app/android`, `/app/android/apk` | publik | Info dan unduhan APK terbaru |
 | `GET /system/update`, `POST /system/update/check`, `/apply`, `PUT /system/update/settings` | super admin | Update server |
+| `GET/PUT /settings/checkin` | staf (ubah: admin) | Radius check-in (meter) |
+| `GET /system/public-api`, `POST /keys`, `DELETE /keys/{id}`, `PUT /origins` | super admin | Kunci API & domain untuk situs utama |
+| `GET /public/v1/summary`, `/stats`, `/monthly`, `/pests`, `/regions`, `/activity`, `/clients`, `/services` | kunci API (`X-API-Key`) | Data publik untuk situs utama WordPress, lihat `docs/API-SITUS-UTAMA.md` |
 
 ## Ikon aplikasi
 

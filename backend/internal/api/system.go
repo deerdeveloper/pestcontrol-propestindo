@@ -112,12 +112,9 @@ func (s *Server) androidLatest(w http.ResponseWriter, r *http.Request) error {
 	if sums, err := s.updater.Checksums(r.Context(), rel); err == nil {
 		sha = sums[a.Name]
 	}
-	// Repo public: HP langsung unduh dari GitHub. Repo private: lewat server ini
-	// (server yang memegang token), sumbernya tetap GitHub Release.
-	url := a.DownloadURL
-	if s.cfg.UpdateToken != "" {
-		url = "/api/app/android/apk"
-	}
+	// APK selalu diunduh lewat server ini supaya alamat (dan nama repo) GitHub tidak terlihat
+	// di aplikasi. Sumbernya tetap GitHub Release.
+	url := "/api/app/android/apk"
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"version": rel.Tag, "notes": rel.Notes, "published_at": rel.PublishedAt,
 		"size": a.Size, "sha256": sha, "download_url": url,

@@ -1,7 +1,7 @@
 <script setup>
 // Detail kunjungan: staf bisa review, kembalikan untuk revisi, atau terbitkan.
 // Pelanggan melihat laporan yang sudah terbit.
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, fileUrl } from '../lib/api'
 import { useAuth } from '../stores/auth'
@@ -13,6 +13,8 @@ import StatusBadge from '../components/StatusBadge.vue'
 import Icon from '../components/Icon.vue'
 import UiSelect from '../components/UiSelect.vue'
 import UiDate from '../components/UiDate.vue'
+import CheckinMap from '../components/CheckinMap.vue'
+import { distanceM, fmtDistance, gmapsUrl } from '../lib/map'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,9 +29,30 @@ async function load() {
   doc.value = await api('/visits/' + route.params.id)
   assign.value = { technician_id: doc.value.visit.technician_id || '', scheduled_date: doc.value.visit.scheduled_date, visit_type: doc.value.visit.visit_type }
 }
+const radius = ref(200)
 onMounted(async () => {
   await load()
-  if (auth.isStaff) [technicians.value] = await Promise.all([api('/users?role=technician'), loadVisitTypes()])
+  if (auth.isStaff) {
+    const [techs, , ci] = await Promise.all([api('/users?role=technician'), loadVisitTypes(), api('/settings/checkin').catch(() => null)])
+    technicians.value = techs
+    if (ci?.radius_m) radius.value = ci.radius_m
+  }
+})
+
+// Check-in teknisi: dibandingkan dengan titik lokasi pelanggan dan radius dari pengaturan.
+const checkin = computed(() => {
+  const d = doc.value
+  if (!d?.report) return null
+  const num = (x) => (x === null || x === undefined || x === '' ? null : Number(x))
+  const site = num(d.site.latitude) !== null && num(d.site.longitude) !== null ? { lat: num(d.site.latitude), lng: num(d.site.longitude) } : null
+  const ci = num(d.report.checkin_lat) !== null && num(d.report.checkin_lng) !== null ? { lat: num(d.report.checkin_lat), lng: num(d.report.checkin_lng) } : null
+  const dist = site && ci ? distanceM(site, ci) : null
+  let state = 'ok'
+  if (!d.report.started_at) state = 'none'
+  else if (!ci) state = 'nogps'
+  else if (!site) state = 'nosite'
+  else if (dist > radius.value) state = 'out'
+  return { site, ci, dist, state, inside: state === 'ok' }
 })
 
 async function act(fn, ok) {
@@ -108,6 +131,22 @@ async function deleteVisit() {
               <dt>Teknisi</dt><dd>{{ doc.technician?.name || '-' }}</dd>
               <dt>PIC</dt><dd>{{ doc.report?.pic_name || doc.pic?.name || '-' }}</dd>
               <template v-if="doc.visit.notes"><dt>Catatan</dt><dd>{{ doc.visit.notes }}</dd></template>
+            </dl>
+          </div>
+        </div>
+        <div v-if="auth.isStaff && checkin" class="card">
+          <div class="card-head"><span class="ic"><Icon name="map-pin" /></span><h3>Check-in teknisi</h3></div>
+          <div class="card-body stack">
+            <div v-if="checkin.state === 'ok'" class="ci-status ok"><Icon name="check" /><span>Di dalam radius lokasi<small>Jarak {{ fmtDistance(checkin.dist) }} dari titik pelanggan (batas {{ fmtDistance(radius) }})</small></span></div>
+            <div v-else-if="checkin.state === 'out'" class="ci-status bad"><Icon name="alert" /><span>Di luar radius lokasi<small>Jarak {{ fmtDistance(checkin.dist) }} dari titik pelanggan, batasnya {{ fmtDistance(radius) }}. Perlu dicek ke teknisi.</small></span></div>
+            <div v-else-if="checkin.state === 'nogps'" class="ci-status warn"><Icon name="alert" /><span>Check-in tanpa GPS<small>Aplikasi teknisi tidak mengirim koordinat (izin lokasi mati atau sinyal GPS tidak ada).</small></span></div>
+            <div v-else-if="checkin.state === 'nosite'" class="ci-status warn"><Icon name="alert" /><span>Lokasi pelanggan belum punya titik<small>Isi latitude/longitude lokasi di Master data supaya jarak check-in bisa dihitung.</small></span></div>
+            <div v-else class="ci-status warn"><Icon name="clock" /><span>Teknisi belum check-in</span></div>
+            <CheckinMap v-if="checkin.site || checkin.ci" :key="doc.visit.id + radius" :site="checkin.site" :checkin="checkin.ci" :radius="radius" :inside="checkin.inside" />
+            <dl class="kv">
+              <dt>Waktu check-in</dt><dd>{{ doc.report.started_at ? fmtDate(doc.report.started_at) + ' ' + fmtTime(doc.report.started_at) + ' WIB' : '-' }}</dd>
+              <dt>Posisi teknisi</dt><dd><a v-if="checkin.ci" :href="gmapsUrl(checkin.ci.lat, checkin.ci.lng)" target="_blank">{{ checkin.ci.lat.toFixed(6) }}, {{ checkin.ci.lng.toFixed(6) }}</a><template v-else>-</template></dd>
+              <dt>Titik pelanggan</dt><dd><a v-if="checkin.site" :href="gmapsUrl(checkin.site.lat, checkin.site.lng)" target="_blank">{{ checkin.site.lat.toFixed(6) }}, {{ checkin.site.lng.toFixed(6) }}</a><template v-else>-</template></dd>
             </dl>
           </div>
         </div>

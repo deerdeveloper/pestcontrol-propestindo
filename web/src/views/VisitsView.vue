@@ -18,12 +18,22 @@ const visits = ref([])
 const sites = ref([])
 const customers = ref([])
 const technicians = ref([])
-const filter = reactive({ from: '', to: '', status: route.query.status || '', technician_id: '' })
+const filter = reactive({ from: '', to: '', status: route.query.status || '', technician_id: '', region_id: '' })
+const regions = ref([])
 const q = ref('')
 const form = ref(null)
 const error = ref('')
 const busy = ref(false)
 const loading = ref(true)
+const radius = ref(200)
+api('/settings/checkin').then((r) => { if (r?.radius_m) radius.value = r.radius_m }).catch(() => {})
+// Tanda check-in yang perlu dicek: di luar radius atau tanpa GPS.
+function ciFlag(v) {
+  if (!v.checked_in) return ''
+  if (!v.checkin_has_gps) return 'Check-in tanpa GPS'
+  if (v.checkin_distance_m != null && v.checkin_distance_m > radius.value) return `Check-in ${v.checkin_distance_m >= 1000 ? (v.checkin_distance_m / 1000).toFixed(1) + ' km' : v.checkin_distance_m + ' m'} dari lokasi`
+  return ''
+}
 
 async function load() {
   const p = new URLSearchParams(Object.entries(filter).filter(([, v]) => v))
@@ -36,12 +46,13 @@ onMounted(async () => {
   ;[sites.value, customers.value, technicians.value] = await Promise.all([
     api('/master/sites'), api('/master/customers'), api('/users?role=technician'), loadVisitTypes(),
   ])
+  regions.value = await api('/master/regions').catch(() => [])
   await load()
   if (route.query.new) { startNew(); router.replace({ query: {} }) }
 })
 const custName = (s) => customers.value.find((c) => c.id === s.customer_id)?.name || ''
 const siteOptions = computed(() => sites.value.filter((s) => s.active !== false)
-  .map((s) => ({ value: s.id, label: `${custName(s)} — ${s.name}`, sub: s.address }))
+  .map((s) => ({ value: s.id, label: `${custName(s)} — ${s.name}`, sub: [regions.value.find((r) => r.id === s.region_id)?.name, s.address].filter(Boolean).join(' · ') }))
   .sort((a, b) => a.label.localeCompare(b.label)))
 const techOptions = computed(() => technicians.value.filter((t) => t.active)
   .map((t) => ({ value: t.id, label: t.name, sub: t.technician_code || null })))
@@ -73,7 +84,7 @@ async function save() {
   } catch (e) { error.value = e.message } finally { busy.value = false }
 }
 function resetFilter() {
-  Object.assign(filter, { from: '', to: '', status: '', technician_id: '' })
+  Object.assign(filter, { from: '', to: '', status: '', technician_id: '', region_id: '' })
   load()
 }
 </script>
@@ -97,7 +108,8 @@ function resetFilter() {
       <UiDate v-model="filter.from" size="sm" placeholder="Dari tanggal" clearable @change="load" />
       <UiDate v-model="filter.to" size="sm" placeholder="Sampai tanggal" clearable @change="load" />
       <UiSelect v-model="filter.technician_id" size="sm" icon="user" :options="[{ value: '', label: 'Semua teknisi' }, ...technicians.map((t) => ({ value: t.id, label: t.name }))]" @change="load" />
-      <button v-if="filter.from || filter.to || filter.technician_id || filter.status" class="btn ghost sm" @click="resetFilter"><Icon name="x" />Reset</button>
+      <UiSelect v-if="regions.length" v-model="filter.region_id" size="sm" icon="map-pin" :options="[{ value: '', label: 'Semua wilayah' }, ...regions.map((r) => ({ value: r.id, label: r.name }))]" @change="load" />
+      <button v-if="filter.from || filter.to || filter.technician_id || filter.region_id || filter.status" class="btn ghost sm" @click="resetFilter"><Icon name="x" />Reset</button>
     </div>
 
     <div class="table-wrap">
@@ -106,10 +118,10 @@ function resetFilter() {
         <tbody>
           <tr v-for="v in shown" :key="v.id" class="click" @click="router.push('/visits/' + v.id)">
             <td data-label="Tanggal" class="nowrap"><b>{{ fmtDate(v.scheduled_date) }}</b></td>
-            <td class="primary"><span class="cell-main">{{ v.customer_name }}</span><span class="cell-sub">{{ v.site_name }}</span></td>
+            <td class="primary"><span class="cell-main">{{ v.customer_name }}</span><span class="cell-sub">{{ v.site_name }}{{ v.region_name ? ' · ' + v.region_name : '' }}</span></td>
             <td data-label="Tipe">{{ visitTypeName(v) }}</td>
             <td data-label="Teknisi">{{ v.technician_name || '—' }}</td>
-            <td data-label="Status"><StatusBadge :status="v.status" /></td>
+            <td data-label="Status"><StatusBadge :status="v.status" /><span v-if="ciFlag(v)" class="ci-flag" :title="'Batas radius ' + radius + ' m'"><Icon name="map-pin" />{{ ciFlag(v) }}</span></td>
             <td data-label="No laporan">{{ v.report_no || '—' }}</td>
             <td class="actions hide-sm"><Icon name="chevron-right" /></td>
           </tr>

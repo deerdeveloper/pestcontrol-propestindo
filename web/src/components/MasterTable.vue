@@ -8,6 +8,7 @@ import { useAuth } from '../stores/auth'
 import { confirmDialog, promptDialog, toast } from '../lib/ui'
 import Icon from './Icon.vue'
 import UiSelect from './UiSelect.vue'
+import MapPicker from './MapPicker.vue'
 import Modal from './Modal.vue'
 import EmptyState from './EmptyState.vue'
 
@@ -73,7 +74,7 @@ async function save() {
   error.value = ''
   const body = { ...props.fixed }
   for (const f of fields.value) {
-    if (f.readonly) continue
+    if (f.readonly || f.type === 'geo') continue
     let v = editing.value[f.key]
     if (f.type === 'tags') v = String(v || '').split(',').map((s) => s.trim()).filter(Boolean)
     if (f.type === 'number') v = v === '' || v === null ? null : Number(v)
@@ -156,18 +157,19 @@ function open(row) { if (props.linkTo) router.push(props.linkTo(row)) }
 
     <Modal v-if="editing" :title="(editing.id ? 'Ubah ' : 'Tambah ') + conf.title.toLowerCase()" @close="editing = null">
       <form :id="'mf-' + resource" class="form-grid" @submit.prevent="save">
-        <label v-for="f in fields" :key="f.key" class="field" :class="{ check: f.type === 'bool', full: f.type === 'tags' || f.key === 'address' || f.key === 'billing_address' }">
-          <template v-if="f.type === 'bool'"><input type="checkbox" class="switch" v-model="editing[f.key]" /><span>{{ f.label }}</span></template>
+        <component :is="f.type === 'geo' ? 'div' : 'label'" v-for="f in fields" :key="f.key" class="field" :class="{ check: f.type === 'bool', full: f.type === 'tags' || f.type === 'geo' || f.key === 'address' || f.key === 'billing_address' }">
+          <template v-if="f.type === 'bool'"><input type="checkbox" class="switch" v-model="editing[f.key]" /><span>{{ f.label }}<small v-if="f.hint" class="cell-sub">{{ f.hint }}</small></span></template>
           <template v-else>
             <span>{{ f.label }}<b v-if="f.required"> *</b></span>
-            <input v-if="f.readonly" :value="editing[f.key] ?? 'otomatis'" disabled />
+            <MapPicker v-if="f.type === 'geo'" v-model:lat="editing[f.latKey]" v-model:lng="editing[f.lngKey]" />
+            <input v-else-if="f.readonly" :value="editing[f.key] ?? 'otomatis'" disabled />
             <UiSelect v-else-if="f.type === 'select'" v-model="editing[f.key]" :options="f.options" />
             <UiSelect v-else-if="f.type === 'ref'" v-model="editing[f.key]" :required="f.required" :placeholder="'Pilih ' + f.label.toLowerCase()"
               :options="[...(f.required ? [] : [{ value: null, label: '-' }]), ...(refs[f.key] || []).map((o) => ({ value: o.id, label: o[f.refLabel] }))]" />
             <input v-else :type="f.type === 'number' ? 'number' : 'text'" step="any" :inputmode="f.type === 'number' ? 'decimal' : null" v-model="editing[f.key]" />
             <small v-if="f.hint">{{ f.hint }}</small>
           </template>
-        </label>
+        </component>
         <p v-if="error" class="notice red full"><Icon name="alert" />{{ error }}</p>
       </form>
       <template #foot>
